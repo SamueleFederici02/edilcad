@@ -1,0 +1,81 @@
+{
+ "ambito": "Comune di Piacenza",
+ "dati": {
+  "provincia": "PC",
+  "regione": "Emilia-Romagna",
+  "zona_climatica": "E",
+  "zona_sismica": 3
+ },
+ "fonti_dati": [
+  "https://www.tuttitalia.it/emilia-romagna/provincia-di-piacenza/classificazione-climatica/",
+  "https://ambiente.regione.emilia-romagna.it/it/geologia/sismica/la-classificazione-sismica/pdf/dgr_146_2023.pdf/@@download/file"
+ ],
+ "avvertenze": [
+  "Testo del regolamento coordinato a ottobre 2021. Nuovo PUG in corso di approvazione (stato al 24/11/2026): verificare su https://comune.piacenza.it/it/documenti_pubblici/pug-atti",
+  "Portefinestre: contano solo se affacciano su balconi, giardini o portici privati (art. 156.12-156.17).",
+  "Art. 157.11: recupero dei sottotetti per edifici iscritti al catasto al 31/12/2013, con esclusioni.",
+  "Nel bagno cieco vietati gli apparecchi a combustione (art. 156.19)."
+ ],
+ "norme_locali": [
+  {
+   "ente": "Comune di Piacenza",
+   "oggetto": "aerante",
+   "locale": null,
+   "minimo": 0.125,
+   "articolo": "Regolamento edilizio, art. 156.12-156.17",
+   "url": "https://www.comune.piacenza.it/s3/5141/allegati/documenti-e-dati/atto-normativo/regolamenti/rue-regolamento-urbanistico-edilizio/r-ed-1.pdf",
+   "vigente_dal": "2019-07-24",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Comune di Piacenza",
+   "oggetto": "superficie",
+   "locale": "cucinino",
+   "minimo": 5.5,
+   "articolo": "Regolamento edilizio, art. 156.24",
+   "url": "https://www.comune.piacenza.it/s3/5141/allegati/documenti-e-dati/atto-normativo/regolamenti/rue-regolamento-urbanistico-edilizio/r-ed-1.pdf",
+   "vigente_dal": "2019-07-24",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Comune di Piacenza",
+   "oggetto": "lato_minimo",
+   "locale": "cucinino",
+   "minimo": 1500,
+   "articolo": "Regolamento edilizio, art. 156.24",
+   "url": "https://www.comune.piacenza.it/s3/5141/allegati/documenti-e-dati/atto-normativo/regolamenti/rue-regolamento-urbanistico-edilizio/r-ed-1.pdf",
+   "vigente_dal": "2019-07-24",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Comune di Piacenza",
+   "oggetto": "aerante",
+   "locale": "cucinino",
+   "minimo": 0.125,
+   "articolo": "Regolamento edilizio, art. 156.24",
+   "url": "https://www.comune.piacenza.it/s3/5141/allegati/documenti-e-dati/atto-normativo/regolamenti/rue-regolamento-urbanistico-edilizio/r-ed-1.pdf",
+   "vigente_dal": "2019-07-24",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Comune di Piacenza",
+   "oggetto": "aerante",
+   "locale": "bagno",
+   "minimo": 0.125,
+   "articolo": "Regolamento edilizio, art. 156.19",
+   "url": "https://www.comune.piacenza.it/s3/5141/allegati/documenti-e-dati/atto-normativo/regolamenti/rue-regolamento-urbanistico-edilizio/r-ed-1.pdf",
+   "vigente_dal": "2019-07-24",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Comune di Piacenza",
+   "oggetto": "ricambi_bagno_cieco",
+   "locale": "bagno",
+   "minimo": 5,
+   "articolo": "Regolamento edilizio, art. 156.19",
+   "url": "https://www.comune.piacenza.it/s3/5141/allegati/documenti-e-dati/atto-normativo/regolamenti/rue-regolamento-urbanistico-edilizio/r-ed-1.pdf",
+   "vigente_dal": "2019-07-24",
+   "letto_il": "2026-12-24"
+  }
+ ]
+}

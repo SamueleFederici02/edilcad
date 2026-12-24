@@ -1,0 +1,884 @@
+#!/usr/bin/env python3
+"""Confronta un DXF con le regole di capitolato. Uscita: 0 ok, 1 problemi o parti non verificate, 2 uso errato."""
+import argparse, json, math, os, re, sys
+from collections import Counter
+
+MM = {1: 25.4, 2: 304.8, 4: 1.0, 5: 10.0, 6: 1000.0}
+SERIE = {13, 18, 25, 35, 50, 70, 100, 140, 200}
+MIN_PORTANTE = {"pieni": 150, "semipieni": 200, "forati": 240,
+                "pietra squadrata": 240, "pietra listata": 400, "pietra non squadrata": 500}
+SOGLIE_AL = "24/12/2026"  # aggiornare insieme ai valori e a references/edilizia-italia.md
+STRUTTURA, LEGGE, CAPITOLATO, DISEGNO = "STRUTTURA", "LEGGE", "CAPITOLATO", "DISEGNO"
+RIF_STRUTTURA = "Serve progetto strutturale: NTC 2018, cap. 8; DPR 380/2001, art. 65, 93, 94, 94-bis"
+NTC = "NTC 2018 (DM 17/1/2018), § 4.5.4"
+NTC_SISMA = "NTC 2018 (DM 17/1/2018), § 7.8.1.2"
+DM_TERMICO = "DM 28/10/2025 (requisiti minimi), Allegato 1, App. B"
+DM75 = "DM Sanità 5/7/1975, art. {}"
+DM236 = "DM 236/1989, punto 8.1.1"
+# tipo di locale: (superficie minima m2, altezza minima mm, serve la finestra apribile)
+LOCALI = {"soggiorno": (14, 2700, True), "camera singola": (9, 2700, True), "camera doppia": (14, 2700, True),
+          "cucina": (None, 2700, True), "cucinino": (None, 2700, True), "bagno": (None, 2400, False), "corridoio": (None, 2400, False),
+          "disimpegno": (None, 2400, False), "ripostiglio": (None, 2400, False)}
+U_MAX = {"parete": dict(A=.40, B=.40, C=.36, D=.32, E=.28, F=.26),
+         "copertura": dict(A=.32, B=.32, C=.32, D=.26, E=.24, F=.22),
+         "pavimento": dict(A=.42, B=.42, C=.38, D=.32, E=.29, F=.28)}
+R_SUP = {"parete": .17, "copertura": .14, "pavimento": .21}
+esiti = []
+ESTERO = {"si": False}
+rimossi = []  # contorni di ciò che manca rispetto al disegno precedente
+
+
+def dico(livello, testo, punto=None, raggio=0.0, tipo=DISEGNO, rif=""):
+    """tipo: da dove nasce la regola. rif: legge e articolo, oppure voce di capitolato."""
+    if ESTERO["si"] and tipo == LEGGE:
+        return  # le soglie italiane non si applicano
+    esiti.append((livello, testo, punto, raggio, tipo, rif))
+    print(f"{livello:15} {testo}" + (f"  [{tipo}: {rif}]" if rif else ""))
+
+
+def minimo_portante(p, regole):
+    """(spessore minimo in mm, riferimento) per un pacchetto portante; (None, "") se non determinabile."""
+    m = MIN_PORTANTE.get(p.get("blocco"))
+    if not p.get("portante") or m is None:
+        return None, ""
+    ag = regole.get("ags_slv_g")
+    if ag is not None and ag > 0.075 and p["blocco"] in ("pieni", "semipieni") and m < 240:
+        return 240, NTC_SISMA
+    return m, NTC
+
+
+def strato_portante(p):
+    nome = p.get("strato_portante")
+    cand = [s for s in p["strati"] if s.get("spessore_mm") and (nome is None or s["nome"] == nome)]
+    return max(cand, key=lambda s: s["spessore_mm"], default=None)
+
+
+def trasmittanza(p, regole, cambio=None):
+    """(U, limite) oppure None. cambio = {indice strato: spessore misurato}."""
+    lim = U_MAX.get(p.get("tipo"), {}).get(regole.get("zona_climatica"))
+    if lim is None or regole.get("intervento") != "riqualificazione":
+        return None
+    tot = R_SUP[p["tipo"]]
+    for i, s in enumerate(p["strati"]):
+        sp = (cambio or {}).get(i, s.get("spessore_mm"))
+        if s.get("resistenza"):
+            tot += s["resistenza"]
+        elif sp is not None and s.get("lambda"):
+            tot += sp / 1000 / s["lambda"]
+        else:
+            return None
+    return 1 / tot, lim
+
+
+def ponti_termici(p):
+    """Aumento di U in W/m2K dovuto ai ponti termici: somma(psi x lunghezza x quota) / area. None se non calcolabile."""
+    pt, area = p.get("ponti_termici"), p.get("area_intervento_m2")
+    if not pt or not area:
+        return None
+    tot = 0.0
+    for x in pt:
+        if any(not isinstance(x.get(c), (int, float)) for c in ("psi", "lunghezza_m")) or not x.get("fonte") or x.get("posizione") not in ("interno", "perimetro"):
+            return None
+        # Quelli sul perimetro si dividono tra le due strutture che si incontrano.
+        tot += x["psi"] * x["lunghezza_m"] * (0.5 if x["posizione"] == "perimetro" else 1)
+    return tot / area
+
+
+def u_locale(p, regole, u, extra="", punto=None, raggio=0.0):
+    for n in regole.get("norme_locali", []):
+        if n.get("oggetto") != "trasmittanza" or not completa(n) or n["tipo"] != p.get("tipo") or regole.get("zona_climatica") not in str(n["zona"]).split(","):
+            continue
+        lim, nota = n["massimo"], ""
+        if p.get("posizione_isolante") in ("interno", "intercapedine") and n.get("maggiorazione_isolamento_interno"):
+            lim, nota = lim * (1 + n["maggiorazione_isolamento_interno"]), f", aumentato del {n['maggiorazione_isolamento_interno']:.0%} per isolamento ({p['posizione_isolante']})"
+        testo = f"{p['codice']}: {extra}U stimata {u:.3f}, limite regionale {lim:.3f} W/m2K{nota}"
+        delta = ponti_termici(p) if n.get("comprende_ponti_termici") else None
+        if delta is not None:
+            tot = u + delta
+            manca = "" if p.get("ponti_termici_completi") else ". Elenco dei ponti termici non dichiarato completo"
+            liv = "AVVISO" if tot > lim else "OK" if not manca else "NON VERIFICATO"
+            dico(liv, f"{p['codice']}: {extra}U media con ponti termici {tot:.3f} ({u:.3f} + {delta:.3f}), limite regionale {lim:.3f} W/m2K{nota}{manca}", punto, raggio, LEGGE, f"{n['ente']}, {n['articolo']}")
+        elif u > lim:
+            dico("AVVISO", testo, punto, raggio, LEGGE, f"{n['ente']}, {n['articolo']}")
+        elif n.get("comprende_ponti_termici"):
+            dico("NON VERIFICATO", testo + ": rientra nella sezione corrente, ma il limite comprende i ponti termici, non calcolati", punto, raggio, LEGGE, f"{n['ente']}, {n['articolo']}")
+        else:
+            dico("OK", testo, punto, raggio, LEGGE, f"{n['ente']}, {n['articolo']}")
+
+
+def controlla_pacchetti(regole):
+    for p in regole["pacchetti"]:
+        cod, strati = p["codice"], p["strati"]
+        spess = [s.get("spessore_mm") for s in strati]
+        for s in strati:
+            if s.get("spessore_mm") is None:
+                dico("NON VERIFICATO", f"{cod}: manca lo spessore di '{s['nome']}'")
+            if not s.get("fonte"):
+                dico("AVVISO", f"{cod}: '{s['nome']}' senza fonte")
+        tot = p.get("spessore_totale_mm")
+        if tot is not None and None not in spess:
+            diff = abs(sum(spess) - tot)
+            # Le differenze piccole nascono spesso da arrotondamenti o da membrane sottili.
+            dico("OK" if diff <= 1 else "AVVISO" if diff <= 5 else "ERRORE", f"{cod}: somma strati {sum(spess):g} mm, totale dichiarato {tot:g} mm", tipo=CAPITOLATO, rif=p.get("fonte") or cod)
+        if p.get("portante") is None:
+            dico("NON VERIFICATO", f"{cod}: non è indicato se è portante")
+        elif p["portante"]:
+            (minimo, rif), s = minimo_portante(p, regole), strato_portante(p)
+            if minimo is None or s is None:
+                dico("NON VERIFICATO", f"{cod}: portante, soglia o strato resistente non disponibili", tipo=LEGGE, rif=NTC)
+            else:
+                t = s["spessore_mm"]
+                dico("OK" if t >= minimo else "ERRORE",
+                     f"{cod}: portante '{s['nome']}' previsto {t:g} mm, minimo {minimo} mm", tipo=LEGGE, rif=rif)
+                h = p.get("altezza_mm")
+                if h:
+                    dico("OK" if h / t <= 20 else "AVVISO", f"{cod}: altezza/spessore {h/t:.1f}, massimo 20 (stima)", tipo=LEGGE, rif=NTC)
+                if regole.get("ags_slv_g") is None:
+                    dico("NON VERIFICATO", f"{cod}: manca ags_slv_g, minimo sismico non controllato", tipo=LEGGE, rif=NTC_SISMA)
+                dico("NON VERIFICATO", f"{cod}: verifiche strutturali e sismiche, spettano allo strutturista", tipo=LEGGE, rif="NTC 2018, § 4.5 e § 7.8")
+        if p.get("verifica_termica"):
+            u = trasmittanza(p, regole)
+            if u is None:
+                dico("NON VERIFICATO", f"{cod}: trasmittanza, mancano tipo, zona, spessori o lambda (per le intercapedini: resistenza), o l'intervento non è una riqualificazione", tipo=LEGGE, rif=DM_TERMICO)
+            else:
+                dico("OK" if u[0] <= u[1] else "AVVISO",
+                     f"{cod}: U stimata {u[0]:.3f}, limite {u[1]:.2f} W/m2K (zona {regole['zona_climatica']}, senza ponti termici)", tipo=LEGGE, rif=DM_TERMICO)
+                u_locale(p, regole, u[0])
+
+
+def espandi(entita, layer_padre=None, liv=0):
+    for e in entita:
+        lay = e.dxf.layer
+        if lay == "0" and layer_padre:
+            lay = layer_padre
+        if e.dxftype() == "INSERT" and liv < 8:
+            for sub in (e.multi_insert() if e.mcount > 1 else [e]):
+                yield from espandi(sub.virtual_entities(), lay, liv + 1)
+        else:
+            yield lay, e
+
+
+def geometria(e):
+    """Restituisce (segmenti, archi, numero di elementi non misurabili)."""
+    t = e.dxftype()
+    if t == "LINE":
+        return [(e.dxf.start.x, e.dxf.start.y, e.dxf.end.x, e.dxf.end.y)], [], 0
+    if t == "ARC":
+        c = e.ocs().to_wcs(e.dxf.center)
+        a, b = e.dxf.start_angle, e.dxf.end_angle
+        if e.dxf.extrusion.z < 0:
+            a, b = 180 - b, 180 - a
+        return [], [(c.x, c.y, e.dxf.radius, a % 360, (b - a) % 360 or 360)], 0
+    if t in ("LWPOLYLINE", "POLYLINE"):
+        segs, archi, altri = [], [], 0
+        for v in e.virtual_entities():
+            s, a, n = geometria(v)
+            segs += s
+            archi += a
+            altri += n
+        return segs, archi, altri
+    return [], [], int(t in ("CIRCLE", "ELLIPSE", "SPLINE", "MLINE", "SOLID", "HATCH"))
+
+
+def misura_segmenti(segs, k):
+    """Per ogni segmento: (distanza in mm dal parallelo affacciato più vicino o None, x, y, lunghezza mm)."""
+    dati = []
+    for s in segs:
+        x1, y1, x2, y2 = (v * k for v in s)
+        l = math.hypot(x2 - x1, y2 - y1)
+        if l > 1:
+            dati.append((x1, y1, x2, y2, l))
+    mis = []
+    for i, (x1, y1, x2, y2, l) in enumerate(dati):
+        ux, uy = (x2 - x1) / l, (y2 - y1) / l
+        best = None
+        for j, (a1, b1, a2, b2, m) in enumerate(dati):
+            if i == j or abs(ux * (b2 - b1) - uy * (a2 - a1)) / m > 0.002:
+                continue
+            d = abs(ux * ((b1 + b2) / 2 - y1) - uy * ((a1 + a2) / 2 - x1))
+            q = sorted((ux * (a1 - x1) + uy * (b1 - y1), ux * (a2 - x1) + uy * (b2 - y1)))
+            sovr = min(l, q[1]) - max(0, q[0])
+            # Se il tratto affacciato è più corto della distanza è una testata, non uno spessore.
+            if d > 0.5 and sovr > d and (best is None or d < best):
+                best = d
+        mis.append((best, (x1 + x2) / 2 / k, (y1 + y2) / 2 / k, l))
+    return mis
+
+
+def misura_archi(archi, k):
+    """Come misura_segmenti, per archi concentrici con angoli sovrapposti."""
+    mis = []
+    for i, (cx, cy, r, a, w) in enumerate(archi):
+        best = None
+        for j, (px, py, q, b, z) in enumerate(archi):
+            if i == j or math.hypot(cx - px, cy - py) * k > 1:
+                continue
+            fase = (b - a) % 360
+            sovrapposti = fase < w or (a - b) % 360 < z
+            d = abs(r - q) * k
+            if sovrapposti and d > 0.5 and (best is None or d < best):
+                best = d
+        m = math.radians(a + w / 2)
+        mis.append((best, cx + r * math.cos(m), cy + r * math.sin(m), r * math.radians(w) * k))
+    return mis
+
+
+def leggi_layer(doc):
+    per, altri = {}, Counter()
+    for lay, e in espandi(doc.modelspace()):
+        s, a, n = geometria(e)
+        v = per.setdefault(lay.lower(), ([], []))
+        v[0].extend(s)
+        v[1].extend(a)
+        altri[lay.lower()] += n
+    return per, altri
+
+
+def scala(doc, unita):
+    return {"mm": 1.0, "cm": 10.0, "m": 1000.0}.get(unita) or MM.get(doc.units)
+
+
+def inventario(doc, k):
+    """Spessori presenti per layer, senza regole: utile per capire un disegno altrui."""
+    per, _ = leggi_layer(doc)
+    for lay in sorted(per):
+        c = Counter()
+        for d, _, _, l in misura_segmenti(per[lay][0], k) + misura_archi(per[lay][1], k):
+            if d is not None and d <= 1000:
+                c[round(d)] += l / 2000
+        if c:
+            print(f"{lay}: " + ", ".join(f"{d} mm (circa {m:.1f} m)" for d, m in c.most_common(8)))
+
+
+def dentro(x, y, v):
+    si = False
+    for (x1, y1), (x2, y2) in zip(v, v[1:] + v[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            si = not si
+    return si
+
+
+TRATTATI = ("altezza", "superficie", "porta_interna", "porta_ingresso", "aerante", "illuminante", "lato_minimo", "trasmittanza",
+            "ricambi_bagno_cieco", "sottotetto_altezza_media", "sottotetto_altezza_media_servizi", "sottotetto_aeroilluminante")
+SERVIZI = ("bagno", "corridoio", "disimpegno", "ripostiglio")
+
+
+def locali_norme(regole, oggetto, tipo=None):
+    """Regole di Regione o Comune complete di fonte: [(minimo, riferimento)]."""
+    return [(n["minimo"], f"{n['ente']}, {n['articolo']}") for n in regole.get("norme_locali", [])
+            if n.get("oggetto") == oggetto and completa(n) and (n.get("locale") == tipo or
+               n.get("locale") is None and (tipo is None or LOCALI.get(tipo, (0, 0, False))[2]))]
+
+
+def completa(n):
+    if n.get("oggetto") == "trasmittanza":
+        return (all(n.get(c) for c in ("ente", "articolo", "url", "letto_il")) and n.get("tipo") in U_MAX
+                and n.get("zona") and isinstance(n.get("massimo"), (int, float)) and n["massimo"] > 0)
+    return all(n.get(c) for c in ("ente", "articolo", "url", "letto_il")) and isinstance(n.get("minimo"), (int, float)) and n["minimo"] > 0
+
+
+def controlla_progetto(regole):
+    pr = regole.get("progetto") or {}
+    val = lambda c: (pr.get(c) or {}).get("valore") if isinstance(pr.get(c), dict) else pr.get(c)
+    if val("nazione") not in (None, "Italia"):
+        dico("NON VERIFICATO", f"immobile in {val('nazione')}: le soglie di legge italiane non valgono e non sono state applicate", tipo=DISEGNO, rif="Norme del luogo da ricercare")
+        ESTERO["si"] = True
+        return
+    if not val("comune"):
+        dico("NON VERIFICATO", "Comune non indicato: regole regionali e comunali non controllate", tipo=LEGGE, rif="Da indicare nella scheda progetto")
+    elif not any(completa(n) for n in regole.get("norme_locali", [])):
+        dico("NON VERIFICATO", f"nessuna regola locale inserita per {val('comune')}", tipo=LEGGE, rif="Regolamento edilizio e norme regionali da ricercare")
+    if not regole.get("intervento"):
+        dico("NON VERIFICATO", "tipo di intervento non indicato: i limiti applicabili possono cambiare", tipo=LEGGE, rif="Da indicare nella scheda progetto")
+    nazionali = {"altezza": lambda t: LOCALI[t][1], "superficie": lambda t: LOCALI[t][0], "porta_interna": lambda t: 750,
+                 "porta_ingresso": lambda t: 800, "aerante": lambda t: 1 / 8}
+    for n in regole.get("norme_locali", []):
+        nome = f"{n.get('ente', 'ente?')}: {n.get('oggetto', 'oggetto?')}" + (f" per {n['locale']}" if n.get("locale") else "")
+        if not completa(n):
+            dico("NON VERIFICATO", f"{nome}: regola locale incompleta, non applicata (servono ente, minimo, articolo, url, letto_il)", tipo=LEGGE, rif=n.get("articolo") or "fonte mancante")
+        elif n["oggetto"] not in TRATTATI:
+            dico("NON VERIFICATO", f"{nome}: da controllare a mano", tipo=LEGGE, rif=f"{n['ente']}, {n['articolo']}")
+        elif n["oggetto"] == "trasmittanza":
+            continue
+        elif n["oggetto"] in nazionali and (n.get("locale") in LOCALI or n.get("locale") is None and n["oggetto"] not in ("altezza", "superficie")):
+            naz = nazionali[n["oggetto"]](n.get("locale"))
+            if naz and n["minimo"] < naz - 1e-9:
+                dico("AVVISO", f"{nome}: limite {n['minimo']:g} meno severo di quello nazionale {naz:g}, che resta applicato. Deroga da confermare", tipo=LEGGE, rif=f"{n['ente']}, {n['articolo']}")
+
+
+def controlla_locali(doc, regole, k):
+    """Superfici misurate sulle polilinee chiuse; altezze e finestre sono dati dichiarati nelle regole."""
+    conf = regole.get("locali")
+    if not conf:
+        dico("NON VERIFICATO", "locali non descritti: superfici, altezze e finestre non controllate", tipo=LEGGE, rif=DM75.format("1, 2, 5"))
+        return
+    lay = conf["layer"].lower()
+    ent = [e for e in doc.modelspace() if e.dxf.layer.lower() == lay]
+    testi = [(e.dxf.insert.x, e.dxf.insert.y, (e.plain_text() if e.dxftype() == "MTEXT" else e.dxf.text).strip().lower())
+             for e in ent if e.dxftype() in ("TEXT", "MTEXT")]
+    aree = [list(e.vertices()) for e in ent if e.dxftype() == "LWPOLYLINE" and (e.closed or len(e) > 2 and e[0][:2] == e[-1][:2]) and not e.has_arc]
+    dico("NON VERIFICATO", "fattore medio di luce diurna (minimo 2%) non calcolato: dipende da vetri, ostruzioni esterne e pareti", tipo=LEGGE, rif=DM75.format("5"))
+    for loc in conf["elenco"]:
+        nome, tipo = loc["nome"], loc["tipo"]
+        trov = [v for v in aree if any(t == nome.lower() and dentro(x, y, v) for x, y, t in testi)]
+        if tipo not in LOCALI or len(trov) != 1:
+            dico("NON VERIFICATO", f"{nome}: tipo sconosciuto o contorno non trovato in modo univoco su {conf['layer']}", tipo=LEGGE, rif=DM75.format("2"))
+            continue
+        v, (smin, hmin, fin) = trov[0], LOCALI[tipo]
+        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))) / 2 * k * k / 1e6
+        c = (sum(a[0] for a in v) / len(v), sum(a[1] for a in v) / len(v))
+        rag = 400 / k
+        if smin:
+            dico("OK" if area >= smin else "ERRORE", f"{nome}: {area:.2f} m2, minimo {smin} m2 per {tipo}", c, rag, LEGGE, DM75.format("2"))
+        for m, r in locali_norme(regole, "superficie", tipo):
+            dico("OK" if area >= m else "ERRORE", f"{nome}: {area:.2f} m2, minimo locale {m:g} m2", c, rag, LEGGE, r)
+        lato = lato_corto(v) * k
+        for m, r in locali_norme(regole, "lato_minimo", tipo):
+            dico("OK" if lato >= m - 1 else "ERRORE", f"{nome}: lato minore {lato/1000:.2f} m, minimo locale {m/1000:.2f} m", c, rag, LEGGE, r)
+        if loc.get("sottotetto") and sottotetto(loc, area, tipo, regole, c, rag):
+            continue
+        h = loc.get("altezza_mm")
+        for m, r in locali_norme(regole, "altezza", tipo) if h is not None else []:
+            dico("OK" if h >= m else "ERRORE", f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo locale {m/1000:.2f} m", c, rag, LEGGE, r)
+        if h is None:
+            dico("NON VERIFICATO", f"{nome}: altezza non indicata", tipo=LEGGE, rif=DM75.format("1"))
+        else:
+            dico("OK" if h >= hmin else "ERRORE", f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo {hmin/1000:.2f} m", c, rag, LEGGE, DM75.format("1"))
+        if fin:
+            aeroilluminante(loc, area, regole.get("aeroilluminante", {}), c, rag, {o: locali_norme(regole, o, tipo) for o in ("aerante", "illuminante")})
+        elif tipo == "bagno":
+            bagno_locale(loc, area, regole, c, rag)
+            if loc.get("ventilazione_meccanica") or loc.get("finestre") or loc.get("finestra_m2"):
+                dico("OK", f"{nome}: finestra o aspirazione meccanica dichiarata", c, rag, LEGGE, DM75.format("7"))
+            else:
+                dico("NON VERIFICATO", f"{nome}: indicare una finestra o l'aspirazione meccanica", c, rag, LEGGE, DM75.format("7"))
+
+
+def lato_corto(v):
+    """Lato minore del più piccolo rettangolo che contiene il locale."""
+    m = float("inf")
+    for (x0, y0), (x1, y1) in zip([q[:2] for q in v], [q[:2] for q in v[1:] + v[:1]]):
+        l = math.hypot(x1 - x0, y1 - y0)
+        if l:
+            ux, uy = (x1 - x0) / l, (y1 - y0) / l
+            a, b = [q[0] * ux + q[1] * uy for q in v], [q[1] * ux - q[0] * uy for q in v]
+            m = min(m, max(a) - min(a), max(b) - min(b))
+    return m
+
+
+def apribile(loc):
+    """Superficie apribile in m2, None se i dati mancano."""
+    if loc.get("finestre") is None:
+        return loc.get("finestra_m2")
+    try:
+        return sum(w["larghezza_mm"] * w["altezza_mm"] * w["quota_apribile"] for w in loc["finestre"]) / 1e6
+    except (KeyError, TypeError):
+        return None
+
+
+def bagno_locale(loc, area, regole, c, rag):
+    nome, a = loc["nome"], apribile(loc)
+    if a:
+        for m, r in locali_norme(regole, "aerante", "bagno"):
+            if a >= area * m:
+                dico("OK", f"{nome}: finestra apribile {a:.2f} m2, minimo locale {area*m:.2f} m2", c, rag, LEGGE, r)
+            else:
+                dico("NON VERIFICATO" if loc.get("ventilazione_meccanica") else "ERRORE", f"{nome}: finestra apribile {a:.2f} m2, minimo locale {area*m:.2f} m2" + (", vale solo con l'aspirazione meccanica" if loc.get("ventilazione_meccanica") else ""), c, rag, LEGGE, r)
+        return
+    for m, r in locali_norme(regole, "ricambi_bagno_cieco", "bagno"):
+        ric = loc.get("ricambi_ora")
+        if ric is None:
+            dico("NON VERIFICATO", f"{nome}: senza finestra, indicare i ricambi d'aria dell'aspirazione (minimo {m:g} l'ora)", c, rag, LEGGE, r)
+        else:
+            dico("OK" if ric >= m else "ERRORE", f"{nome}: aspirazione {ric:g} ricambi l'ora, minimo locale {m:g}", c, rag, LEGGE, r)
+
+
+def altezza_media(loc):
+    """Altezza media della parte più alta di 1,80 m: volume / superficie. Le falde hanno pendenza costante."""
+    falde = loc.get("falde")
+    if not falde:
+        return loc.get("altezza_media_mm"), "dichiarata"
+    vol = sup = 0.0
+    for f in falde:
+        a, b, l = f.get("altezza_min_mm"), f.get("altezza_max_mm"), f.get("larghezza_mm")
+        if None in (a, b, l) or b < a or l <= 0:
+            return None, ""
+        prof = f.get("lunghezza_mm") or 1000
+        if b <= 1800:
+            continue
+        basso = max(a, 1800)
+        utile = l if a >= 1800 else l * (b - 1800) / (b - a)
+        sup += utile * prof
+        vol += utile * prof * (basso + b) / 2
+    return (vol / sup, "calcolata oltre 1,80 m") if sup else (0, "calcolata oltre 1,80 m")
+
+
+def sottotetto(loc, area, tipo, regole, c, rag):
+    """Recupero di sottotetti esistenti con regole locali. Falso se non ce ne sono: valgono i limiti ordinari."""
+    nome = loc["nome"]
+    norme = locali_norme(regole, "sottotetto_altezza_media" + ("_servizi" if tipo in SERVIZI else ""), "sottotetto")
+    if not norme:
+        return False
+    dico("NON VERIFICATO", f"{nome}: applicato il regime del recupero dei sottotetti. Confermare con il Comune che edificio, data e intervento vi rientrino", c, rag, LEGGE, norme[0][1])
+    h, come = altezza_media(loc)
+    for m, r in norme:
+        if h is None:
+            dico("NON VERIFICATO", f"{nome}: indicare le falde (altezza minima, massima e larghezza) o altezza_media_mm", c, rag, LEGGE, r)
+        else:
+            dico("OK" if h >= m else "ERRORE", f"{nome}: altezza media {come} {h/1000:.2f} m, minimo {m/1000:.2f} m", c, rag, LEGGE, r)
+    if tipo in LOCALI and LOCALI[tipo][2]:
+        a = apribile(loc)
+        falda = locali_norme(regole, "sottotetto_aeroilluminante", "sottotetto") if loc.get("finestre_in_falda") else []
+        for m, r in falda or [(1 / 8, DM75.format("5"))]:
+            if a is None:
+                dico("NON VERIFICATO", f"{nome}: finestre non indicate", c, rag, LEGGE, r)
+            else:
+                dico("OK" if a >= area * m else "ERRORE", f"{nome}: apertura {a:.2f} m2, minimo 1/{1/m:g} = {area*m:.2f} m2", c, rag, LEGGE, r)
+    elif tipo == "bagno":
+        bagno_locale(loc, area, regole, c, rag)
+    return True
+
+
+def aeroilluminante(loc, area, conf, c, rag, norme):
+    """Rapporto illuminante (luce) e aerante (parte apribile) rispetto al pavimento misurato."""
+    nome, lista = loc["nome"], loc.get("finestre")
+    rif = DM75.format("5")
+    if lista is None:
+        f = loc.get("finestra_m2")
+        if f is None:
+            dico("NON VERIFICATO", f"{nome}: finestre non indicate, rapporto aeroilluminante non calcolato", c, rag, LEGGE, rif)
+            return
+        luce = aria = f
+    else:
+        luce = aria = 0.0
+        taglio = conf.get("escludi_sotto_mm", 0)
+        for w in lista:
+            if w.get("larghezza_mm") is None or w.get("altezza_mm") is None or (taglio and w.get("davanzale_mm") is None):
+                dico("NON VERIFICATO", f"{nome}: misure incomplete della finestra '{w.get('nome', '?')}', rapporto non calcolato", c, rag, LEGGE, rif)
+                return
+            lorda = w["larghezza_mm"] * w["altezza_mm"] / 1e6
+            # Alcuni regolamenti locali non contano la parte bassa delle portefinestre.
+            utile = w["larghezza_mm"] * max(0, w["altezza_mm"] - max(0, taglio - w.get("davanzale_mm", 0))) / 1e6
+            # Il vetro è minore del vano: senza dato si usa il vano e lo si dichiara.
+            luce += min(utile, w["vetro_m2"]) if w.get("vetro_m2") is not None else utile
+            apre = w.get("quota_apribile")
+            if apre is None:
+                dico("NON VERIFICATO", f"{nome}: indicare quota_apribile (da 0 a 1) della finestra '{w.get('nome', '?')}'", c, rag, LEGGE, rif)
+                return
+            aria += lorda * apre
+        if any(w.get("vetro_m2") is None for w in lista):
+            dico("AVVISO", f"{nome}: luce stimata sul vano della finestra, il vetro reale è minore", c, rag, DISEGNO, "Misurare la superficie vetrata")
+
+    def esito(cosa, valore, minimo, fonte, livello="ERRORE", tipo=LEGGE):
+        rapp = f"1/{area/valore:.1f}" if valore else "0"
+        dico("OK" if valore >= area * minimo - 1e-9 else livello,
+             f"{nome}: {cosa} {rapp} ({valore:.2f} m2 su {area:.2f}), minimo 1/{1/minimo:g} = {area*minimo:.2f} m2", c, rag, tipo, fonte)
+
+    esito("superficie finestrata apribile", aria, 1 / 8, rif)
+    for m, r in norme["aerante"]:
+        esito("rapporto aerante locale", aria, m, r)
+    for m, r in norme["illuminante"]:
+        esito("rapporto illuminante locale", luce, m, r)
+    if not norme["illuminante"]:
+        esito("rapporto illuminante", luce, 1 / 8, "Valore di riferimento: verificare il regolamento edilizio comunale", "AVVISO", DISEGNO)
+
+
+def controlla_porte(doc, regole, k):
+    """Ogni LINE sui layer indicati rappresenta la luce netta di una porta."""
+    conf = regole.get("porte")
+    if not conf:
+        dico("NON VERIFICATO", "porte non descritte: luce netta non controllata", tipo=LEGGE, rif=DM236)
+        return
+    for chiave, minimo, nome in (("layer_ingresso", 800, "porta di ingresso"), ("layer_interne", 750, "porta interna")):
+        linee = [e for e in doc.modelspace().query("LINE") if e.dxf.layer.lower() == str(conf.get(chiave)).lower()]
+        if not linee:
+            dico("NON VERIFICATO", f"{nome}: nessuna luce netta disegnata", tipo=LEGGE, rif=DM236)
+        for e in linee:
+            l, m = e.dxf.start.distance(e.dxf.end) * k, e.dxf.start.lerp(e.dxf.end)
+            dico("OK" if l >= minimo - 0.5 else "ERRORE", f"{nome}: luce netta {l:.0f} mm, minimo {minimo} mm, vicino a ({m.x:.3f}, {m.y:.3f})", (m.x, m.y), 300 / k, LEGGE, DM236)
+            for lim, r in locali_norme(regole, "porta_ingresso" if minimo == 800 else "porta_interna"):
+                dico("OK" if l >= lim - 0.5 else "ERRORE", f"{nome}: luce netta {l:.0f} mm, minimo locale {lim:g} mm, vicino a ({m.x:.3f}, {m.y:.3f})", (m.x, m.y), 300 / k, LEGGE, r)
+
+
+def controlla_quote(doc, k, tol):
+    n = 0
+    for e in doc.modelspace().query("DIMENSION"):
+        if e.dimtype not in (0, 1):
+            continue
+        n += 1
+        p = e.dxf.get("text_midpoint") or e.dxf.defpoint
+        reale = abs(e.get_measurement()) * k
+        fattore = abs(e.override().get("dimlfac", 1) or 1)
+        # Una potenza di dieci serve di solito a mostrare cm o m: è lecita.
+        if abs(math.log10(fattore) - round(math.log10(fattore))) > 1e-6:
+            dico("AVVISO", f"quota con fattore di scala {fattore:g} (misura reale {reale:.1f} mm)", (p.x, p.y), 200 / k)
+        testo = e.dxf.get("text", "")
+        if testo in ("", "<>") or "<>" in testo:
+            continue
+        num = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*", testo)
+        if not num:
+            dico("NON VERIFICATO", f"quota con testo '{testo}', misura reale {reale:.1f} mm", (p.x, p.y), 200 / k)
+            continue
+        s = num[1].replace(",", ".")
+        mezzo = 0.5 * 10 ** -(len(s.split(".")[1]) if "." in s else 0)
+        fatt = {"mm": [1], "cm": [10], "m": [1000]}.get(num[2], [1, 10, 1000])
+        if not any(abs(float(s) * f - reale) <= max(tol, mezzo * f if f > 1 and "." in s else 0) for f in fatt):
+            dico("ERRORE", f"quota scritta '{testo}', misura reale {reale:.1f} mm", (p.x, p.y), 200 / k, DISEGNO, "Coerenza tra quota e geometria")
+    print(f"Quote lineari esaminate: {n}")
+
+
+def controlla_dxf(doc, regole, k):
+    print(f"Unità: 1 = {k:g} mm")
+    for nome, r in regole.get("layer", {}).items():
+        if nome not in doc.layers:
+            dico("ERRORE", f"layer {nome} assente")
+            continue
+        atteso, lw = round(r["linea_mm"] * 100), doc.layers.get(nome).dxf.lineweight
+        testo = "Predefinito" if lw < 0 else f"{lw/100:.2f} mm"
+        dico("OK" if lw == atteso else "ERRORE", f"layer {nome}: linea {testo}, prevista {atteso/100:.2f} mm", tipo=DISEGNO, rif=r.get("fonte", "Convenzione di studio, serie UNI EN ISO 128"))
+        if atteso not in SERIE:
+            dico("AVVISO", f"layer {nome}: {atteso/100:.2f} mm non è nella serie ISO 128")
+    forzati, zero = Counter(), 0
+    for e in doc.modelspace():
+        zero += e.dxf.layer == "0" and e.dxftype() != "INSERT"
+        if e.dxf.lineweight != -1:
+            forzati[e.dxf.layer] += 1
+    per_layer, altri = leggi_layer(doc)
+    for lay, n in forzati.items():
+        dico("AVVISO", f"layer {lay}: {n} oggetti con spessore di linea non DaLayer")
+    if zero:
+        dico("AVVISO", f"{zero} oggetti sul layer 0")
+    tol = regole.get("tolleranza_mm", 2)
+    attesi = {}
+    for p in regole["pacchetti"]:
+        for s in p["strati"]:
+            if s.get("layer") and s.get("spessore_mm") is not None:
+                attesi.setdefault(s["layer"], []).append((p, s))
+            elif not s.get("layer"):
+                dico("NON VERIFICATO", f"{p['codice']}: '{s['nome']}' senza layer, non misurato")
+    for lay, voci in attesi.items():
+        previsti = sorted({s["spessore_mm"] for _, s in voci})
+        eti = ", ".join(f"{p['codice']} '{s['nome']}'" for p, s in voci) + f" ({lay})"
+        fonte = "; ".join(sorted({s.get("fonte") or "fonte non indicata" for _, s in voci}))
+        testo = " o ".join(f"{p:g}" for p in previsti)
+        segs, archi = per_layer.get(lay.lower(), ([], []))
+        massimo = max(3 * previsti[-1], previsti[-1] + 200)
+        buoni = Counter()
+        for d, x, y, l in misura_segmenti(segs, k) + misura_archi(archi, k):
+            if d is None or d > massimo:
+                # Le testate sono lunghe quanto lo spessore: un lato più lungo senza faccia opposta va segnalato.
+                if l > 1.5 * previsti[-1]:
+                    dico("NON VERIFICATO", f"{eti}: lato di {l:.0f} mm senza faccia opposta, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
+                continue
+            vicino = min(previsti, key=lambda p: abs(p - d))
+            if abs(vicino - d) <= tol:
+                buoni[vicino] += 1
+            else:
+                dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte)
+            if len(voci) == 1:
+                p, s = voci[0]
+                m, rif = minimo_portante(p, regole)
+                if m and s is strato_portante(p) and d < m - 0.5:
+                    dico("ERRORE", f"{p['codice']}: muro portante disegnato {d:.0f} mm, minimo {m} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), 2 * previsti[-1] / k, LEGGE, rif)
+                if p.get("verifica_termica") and vicino - d > tol:
+                    u = trasmittanza(p, regole, {p["strati"].index(s): d})
+                    if u and u[0] > u[1]:
+                        dico("AVVISO", f"{p['codice']}: con '{s['nome']}' a {d:.0f} mm, U stimata {u[0]:.3f}, limite {u[1]:.2f} W/m2K, vicino a ({x:.3f}, {y:.3f})", (x, y), 2 * previsti[-1] / k, LEGGE, DM_TERMICO)
+        for p, n in buoni.items():
+            dico("OK", f"{eti}: {p:g} mm su {n} lati misurati", tipo=CAPITOLATO, rif=fonte)
+        for p in previsti:
+            if p not in buoni:
+                dico("NON VERIFICATO", f"{eti}: nessun lato da {p:g} mm trovato")
+        if len(previsti) > 1:
+            dico("AVVISO", f"layer {lay}: spessori diversi insieme, non si distingue quale pacchetto sia nel posto giusto")
+        if altri[lay.lower()]:
+            dico("NON VERIFICATO", f"{eti}: {altri[lay.lower()]} oggetti non misurabili (retini, spline, cerchi...)")
+    controlla_quote(doc, k, tol)
+    controlla_locali(doc, regole, k)
+    controlla_porte(doc, regole, k)
+
+
+COLORI = {"ERRORE": 1, "AVVISO": 30, "NON VERIFICATO": 6}
+
+
+def ingombri(doc, k, scegli):
+    """Ingombro in mm di muri e pilastri: {layer: [(poligono, spessore)]}. Riempie lo spazio tra facce affacciate."""
+    from shapely.geometry import Point, Polygon
+    facce, archi, fuori = {}, {}, {}
+    for lay, e in espandi(doc.modelspace()):
+        lay = lay.lower()
+        if not scegli(lay):
+            continue
+        if e.dxftype() == "CIRCLE" and e.dxf.radius * k <= 600:
+            c = e.ocs().to_wcs(e.dxf.center)
+            fuori.setdefault(lay, []).append((Point(c.x * k, c.y * k).buffer(e.dxf.radius * k), 2 * e.dxf.radius * k))
+            continue
+        s, a, _ = geometria(e)
+        s = [tuple(v * k for v in x) for x in s]
+        if e.dxftype() == "LWPOLYLINE" and not a and len(s) >= 3:
+            pol = Polygon([x[:2] for x in s])
+            x0, y0, x1, y1 = pol.bounds
+            chiusa = e.closed or math.dist(s[0][:2], s[-1][2:]) < 1
+            # Pilastri e tratti tozzi: la figura chiusa piccola è tutta piena.
+            if chiusa and pol.is_valid and max(x1 - x0, y1 - y0) <= 1200:
+                fuori.setdefault(lay, []).append((pol, min(x1 - x0, y1 - y0)))
+                continue
+        facce.setdefault(lay, []).extend(s)
+        archi.setdefault(lay, []).extend(tuple(v * k for v in x[:3]) + x[3:] for x in a)
+    for lay, segs in facce.items():
+        segs = [(*s, math.hypot(s[2] - s[0], s[3] - s[1])) for s in segs]
+        segs = [s for s in segs if s[4] > 1]
+        for i, (x1, y1, x2, y2, l) in enumerate(segs):
+            ux, uy = (x2 - x1) / l, (y2 - y1) / l
+            cand = []
+            for j, (a1, b1, a2, b2, m) in enumerate(segs):
+                if i == j or abs(ux * (b2 - b1) - uy * (a2 - a1)) / m > 0.002:
+                    continue
+                d = ux * ((b1 + b2) / 2 - y1) - uy * ((a1 + a2) / 2 - x1)
+                q = sorted((ux * (a1 - x1) + uy * (b1 - y1), ux * (a2 - x1) + uy * (b2 - y1)))
+                da, a = max(0, q[0]), min(l, q[1])
+                if 0.5 < abs(d) <= 1000 and a - da > abs(d):
+                    cand.append((abs(d), d, da, a))
+            if not cand:
+                continue
+            minimo = min(cand)[0]
+            for ad, d, da, a in cand:
+                if ad <= minimo * 1.2:
+                    pt = lambda s, h: (x1 + ux * s - uy * h, y1 + uy * s + ux * h)
+                    fuori.setdefault(lay, []).append((Polygon([pt(da, 0), pt(a, 0), pt(a, d), pt(da, d)]), ad))
+    for lay, elenco in archi.items():
+        for i, (cx, cy, r, a, w) in enumerate(elenco):
+            for px, py, q, b, z in elenco:
+                if q <= r or q - r > 1000 or math.hypot(cx - px, cy - py) > 1:
+                    continue
+                ini = 0 if (a - b) % 360 < z else (b - a) % 360
+                fine = min(w, ((b + z - a - ini) % 360 or 360) + ini)
+                if fine <= ini:
+                    continue
+                ang = [math.radians(a + ini + (fine - ini) * n / 32) for n in range(33)]
+                pol = Polygon([(cx + r * math.cos(x), cy + r * math.sin(x)) for x in ang] +
+                              [(cx + q * math.cos(x), cy + q * math.sin(x)) for x in reversed(ang)])
+                fuori.setdefault(lay, []).append((pol, q - r))
+    return fuori
+
+
+def confronta(prima, dopo, regole, k0, k1):
+    """Segnala gli elementi portanti, o forse portanti, presenti in 'prima' e assenti in 'dopo'."""
+    from shapely.ops import unary_union
+    portanti, leggeri, esclusi = set(), set(), set()
+    for x in regole.get("layer_portanti", []):
+        portanti.add(x.lower())
+    for p in regole["pacchetti"]:
+        s0 = strato_portante(p)
+        for s in p["strati"]:
+            if s.get("layer"):
+                if p.get("portante") is False:
+                    leggeri.add(s["layer"].lower())
+                elif s is s0:
+                    # portante non indicato: nel dubbio vale come portante
+                    portanti.add(s["layer"].lower())
+                else:
+                    esclusi.add(s["layer"].lower())
+    nomi = [l.dxf.name.lower() for d in (prima, dopo) for l in d.layers]
+    portanti |= {n for n in nomi if n not in leggeri and re.search(r"pilas|colonn|column|\bcol\b|strutt|struct|trav[ei]|beam|setto|setti", n)}
+    muri = {n for n in nomi if re.search(r"mur[oi]|wall|parete|pareti|tramezz", n)} | leggeri
+    interesse = portanti | muri
+    esclusi -= portanti
+    scegli = lambda n: n in interesse and n not in esclusi and not n.startswith("controllo-")
+    a, b = ingombri(prima, k0, scegli), ingombri(dopo, k1, scegli)
+    unione = lambda d, lay: unary_union([g for n in lay for g, _ in d.get(n, [])]).buffer(0)
+    b_port, b_tutto = unione(b, portanti), unione(b, b)
+    a_port = unione(a, portanti)
+    if a_port.is_empty:
+        dico("NON VERIFICATO", "confronto: nessun elemento portante riconosciuto nel disegno precedente. Indicare i layer in 'layer_portanti'", tipo=STRUTTURA, rif=RIF_STRUTTURA)
+    elif a_port.difference(b_port.buffer(5)).area > 0.7 * a_port.area:
+        dico("ERRORE", "FERMARSI: oltre il 70% delle strutture non si ritrova. O è una demolizione estesa, o il disegno è stato spostato, ruotato o ha altri layer: riallinearlo e ripetere", tipo=STRUTTURA, rif=RIF_STRUTTURA)
+        return
+
+    def segnala(zona, livello, frase):
+        # Toglie le scaglie sottili dovute ad arrotondamenti.
+        zona = zona.buffer(-4, join_style=2).buffer(4, join_style=2)
+        for g in getattr(zona, "geoms", [zona]):
+            if g.is_empty or g.area < 2000:
+                continue
+            x, y = g.minimum_rotated_rectangle.exterior.coords.xy
+            lati = sorted(math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) for i in (0, 1))
+            c = g.representative_point()
+            rimossi.append([(u / k1, v / k1) for u, v in g.exterior.coords])
+            dico(livello, f"{frase}: circa {lati[1]/1000:.2f} x {lati[0]/1000:.2f} m, vicino a ({c.x/k1:.3f}, {c.y/k1:.3f})",
+                 (c.x / k1, c.y / k1), 250 / k1, STRUTTURA, RIF_STRUTTURA)
+
+    n0 = len(esiti)
+    manca = a_port.difference(b_port.buffer(5, join_style=2))
+    segnala(manca.difference(b_tutto.buffer(5, join_style=2)), "ERRORE", "FERMARSI: elemento portante rimosso o ridotto")
+    segnala(manca.intersection(b_tutto), "ERRORE", "elemento portante passato a un layer non portante, il muro non è cambiato")
+    altri = [(g, d) for n in a if n not in portanti for g, d in a[n]]
+    tolti = lambda l: unary_union(l).buffer(0).difference(b_tutto.buffer(5, join_style=2)).difference(a_port)
+    spessi = tolti([g for g, d in altri if d >= 149.5])
+    segnala(spessi, "AVVISO", "FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante")
+    segnala(tolti([g for g, d in altri if d < 149.5]).difference(spessi), "NON VERIFICATO", "parete sottile rimossa o ridotta, il tecnico confermi che non sia portante")
+    if len(esiti) == n0 and not a_port.is_empty:
+        dico("OK", "confronto: nessuna rimozione rilevata tra gli elementi riconosciuti", tipo=STRUTTURA, rif="Confronto prima/dopo")
+    print("Layer trattati come portanti: " + (", ".join(sorted(portanti & set(a))) or "nessuno"))
+
+
+ORDINE = [STRUTTURA, LEGGE, CAPITOLATO, DISEGNO]
+
+
+def problemi():
+    """Esiti diversi da OK: prima le soglie di legge, poi il capitolato, poi il disegno."""
+    liv = list(COLORI)
+    return sorted((e for e in esiti if e[0] != "OK"), key=lambda e: (liv.index(e[0]), ORDINE.index(e[4])))
+
+
+def segna(doc):
+    """Aggiunge i segni in memoria; restituisce (numero o "-", esito) per ogni problema distinto."""
+    msp, righe, visti, numeri = doc.modelspace(), [], [], {}
+    from ezdxf import bbox
+    est = bbox.extents(msp, fast=True)
+    # Numeri tutti uguali e leggibili a pagina intera.
+    h = max(est.size.x, est.size.y) * 0.016 if est.has_data else 1
+    for liv, col in COLORI.items():
+        nome = "CONTROLLO-" + liv.replace(" ", "-")
+        if nome not in doc.layers:
+            doc.layers.add(nome, color=col, lineweight=50)
+    if rimossi and "CONTROLLO-RIMOSSI" not in doc.layers:
+        doc.layers.add("CONTROLLO-RIMOSSI", color=1, lineweight=70)
+    for contorno in rimossi:
+        msp.add_lwpolyline(contorno, close=True, dxfattribs={"layer": "CONTROLLO-RIMOSSI"})
+    for e in problemi():
+        liv, testo, p, r = e[:4]
+        if p is None:
+            righe.append(["-", e, 1])
+            continue
+        chiave = (liv, testo.split(", vicino a")[0])
+        # Le due facce dello stesso muro danno lo stesso esito: un solo segno.
+        if any(c == chiave and math.dist(p, q) <= 1.5 * r for c, q in visti):
+            continue
+        # Problemi diversi nello stesso punto: numeri affiancati.
+        spost = sum(math.dist(p, q) <= r for _, q in visti)
+        visti.append((chiave, p))
+        if chiave not in numeri:
+            numeri[chiave] = len(numeri) + 1
+            righe.append([str(numeri[chiave]), e, 0])
+        next(x for x in righe if x[0] == str(numeri[chiave]))[2] += 1
+        n = numeri[chiave]
+        att = {"layer": "CONTROLLO-" + liv.replace(" ", "-")}
+        r = max(r, h * 0.6)
+        msp.add_circle(p, r, dxfattribs=att)
+        msp.add_text(str(n), height=h, dxfattribs=att).set_placement((p[0] + r + spost * 2.4 * h, p[1] + r))
+    # Stesso problema in più punti: stesso numero sul disegno, una sola riga nel report.
+    uscita = []
+    for n, e, volte in righe:
+        if volte > 1:
+            e = (e[0], e[1].split(", vicino a")[0] + f" (in {volte} punti)") + e[2:]
+        uscita.append((n, e))
+    return uscita
+
+
+def scrivi_pdf(doc, percorso, titolo, righe):
+    import textwrap
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_pdf import PdfPages
+    from ezdxf.addons.drawing import Frontend, RenderContext, config
+    from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+    tinte = {"ERRORE": "#c00000", "AVVISO": "#b35900", "NON VERIFICATO": "#a000a0"}
+    conta = Counter((e[0], e[4]) for _, e in righe)
+    sintesi = "   ".join(f"{nome}: {conta[('ERRORE', t)]} errori, {conta[('AVVISO', t)]} avvisi"
+                         for t, nome in ((STRUTTURA, "Strutture"), (LEGGE, "Soglie di legge"), (CAPITOLATO, "Capitolato"), (DISEGNO, "Disegno")))
+    nota = f"Soglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore. Non attesta la conformità alla legge; deroghe non considerate, regole locali solo se elencate. La verifica spetta al tecnico abilitato."
+    ok = [("-", e) for e in esiti if e[0] == "OK"]
+    with PdfPages(percorso) as pdf:
+        fig = plt.figure(figsize=(11.69, 8.27))
+        ax = fig.add_axes([0.03, 0.05, 0.94, 0.83])
+        cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE)
+        Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(doc.modelspace(), finalize=True)
+        fig.set_size_inches(11.69, 8.27)
+        fig.text(0.03, 0.95, f"EdilCad - controllo di {titolo}", fontsize=14, weight="bold")
+        fig.text(0.03, 0.915, sintesi, fontsize=9)
+        fig.text(0.03, 0.02, nota, fontsize=7.5)
+        pdf.savefig(fig)
+        plt.close(fig)
+        stato = {"fig": None, "y": 0}
+
+        def pagina(tit):
+            if stato["fig"]:
+                pdf.savefig(stato["fig"])
+                plt.close(stato["fig"])
+            f = stato["fig"] = plt.figure(figsize=(11.69, 8.27))
+            f.text(0.04, 0.94, tit, fontsize=14, weight="bold")
+            for x, s in ((0.04, "N."), (0.075, "Esito"), (0.19, "Cosa risulta"), (0.62, "Regola"), (0.71, "Riferimento")):
+                f.text(x, 0.90, s, fontsize=9, weight="bold")
+            f.text(0.04, 0.03, nota, fontsize=7.5)
+            stato["y"] = 0.875
+
+        for tit, elenco in (("Problemi e punti da verificare", righe), ("Controlli superati", ok)):
+            if not elenco:
+                continue
+            pagina(tit)
+            for n, (liv, testo, _, _, tipo, rif) in elenco:
+                a, b = textwrap.wrap(testo, 82), textwrap.wrap(rif or "-", 46)
+                alt = max(len(a), len(b)) * 0.02 + 0.008
+                if stato["y"] - alt < 0.06:
+                    pagina(tit + " (segue)")
+                y, c = stato["y"], tinte.get(liv, "#207020")
+                for x, s in ((0.04, n), (0.075, liv), (0.19, "\n".join(a)), (0.62, tipo.capitalize()), (0.71, "\n".join(b))):
+                    stato["fig"].text(x, y, s, fontsize=8.5, va="top", linespacing=1.3, color=c if x < 0.19 else "black")
+                stato["y"] -= alt
+        if stato["fig"]:
+            pdf.savefig(stato["fig"])
+            plt.close(stato["fig"])
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__)
+    a.add_argument("file", nargs="+", help="disegno.dxf regole.json; solo regole.json con --solo-regole; solo disegno.dxf con --inventario")
+    a.add_argument("--solo-regole", action="store_true")
+    a.add_argument("--inventario", action="store_true", help="elenca gli spessori trovati per layer, senza regole")
+    a.add_argument("--unita", choices=["mm", "cm", "m"])
+    a.add_argument("--segna", metavar="COPIA.dxf", help="salva una copia con i problemi cerchiati")
+    a.add_argument("--confronta", metavar="PRIMA.dxf", help="segnala muri e pilastri presenti prima e assenti ora")
+    a.add_argument("--pdf", metavar="REPORT.pdf")
+    o = a.parse_args()
+    if len(o.file) != (1 if o.solo_regole or o.inventario else 2):
+        a.error("numero di file errato, vedi --help")
+    for uscita in (o.segna, o.pdf):
+        if uscita and any(os.path.realpath(uscita) == os.path.realpath(f) for f in o.file + [o.confronta or ""]):
+            a.error("il file di uscita non può sostituire l'originale")
+    doc = None
+    if not o.solo_regole:
+        import ezdxf
+        doc = ezdxf.readfile(o.file[0])
+        k = scala(doc, o.unita)
+        if k is None:
+            a.error("unità del disegno non impostate: verificarle e indicarle con --unita")
+        if o.inventario:
+            return inventario(doc, k)
+    with open(o.file[-1], encoding="utf-8") as f:
+        regole = json.load(f)
+    controlla_progetto(regole)
+    controlla_pacchetti(regole)
+    if o.confronta and not doc:
+        a.error("--confronta richiede anche il disegno modificato")
+    if o.confronta:
+        prima = ezdxf.readfile(o.confronta)
+        k0 = scala(prima, None) or k
+        confronta(prima, doc, regole, k0, k)
+    if doc:
+        controlla_dxf(doc, regole, k)
+        if o.segna or o.pdf:
+            punti = segna(doc)
+            if o.segna:
+                doc.saveas(o.segna)
+            if o.pdf:
+                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti)
+    c = Counter(e[0] for e in esiti)
+    print(f"\nSoglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore.")
+    print("Totale: " + ", ".join(f"{c[x]} {x}" for x in ("OK", "ERRORE", "AVVISO", "NON VERIFICATO")))
+    sys.exit(0 if set(c) <= {"OK"} else 1)
+
+
+if __name__ == "__main__":
+    main()

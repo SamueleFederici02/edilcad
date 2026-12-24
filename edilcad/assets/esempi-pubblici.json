@@ -1,0 +1,240 @@
+{
+ "nota": "Esempi da documenti pubblici, letti il 24/12/2026 da un'estrazione automatica: ricontrollare sull'originale. Non sono valori da applicare ad altri lavori.",
+ "fonti": [
+  "https://www.agenziademanio.it/export/sites/demanio/download/documentigare_2021_3/Ae.23-COB0331-ADM-CF0000001-XX-DR-A-EA6001-Abaco-murature.pdf",
+  "https://www.edilclima.it/assets/repository/software/informazioni/701-esempio-stampa-Verifica-termoigrometrica.pdf"
+ ],
+ "zona_climatica": "E",
+ "tolleranza_mm": 2,
+ "layer": {},
+ "pacchetti": [
+  {
+   "codice": "EDILCLIMA-M1",
+   "tipo": "parete",
+   "portante": null,
+   "verifica_termica": true,
+   "spessore_totale_mm": 400,
+   "strati": [
+    {
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15,
+     "lambda": 0.8,
+     "layer": null,
+     "fonte": "Edilclima, esempio di stampa 701, parete M1"
+    },
+    {
+     "nome": "Laterizio interno",
+     "spessore_mm": 80,
+     "lambda": 0.3,
+     "layer": null,
+     "fonte": "Edilclima, esempio di stampa 701, parete M1"
+    },
+    {
+     "nome": "Blocco semipieno",
+     "spessore_mm": 200,
+     "lambda": 0.426,
+     "layer": null,
+     "fonte": "Edilclima, esempio di stampa 701, parete M1"
+    },
+    {
+     "nome": "Polistirene estruso",
+     "spessore_mm": 100,
+     "lambda": 0.035,
+     "layer": null,
+     "fonte": "Edilclima, esempio di stampa 701, parete M1"
+    },
+    {
+     "nome": "Intonaco per cappotto",
+     "spessore_mm": 5,
+     "lambda": 0.3,
+     "layer": null,
+     "fonte": "Edilclima, esempio di stampa 701, parete M1"
+    }
+   ]
+  },
+  {
+   "codice": "DEMANIO-M4",
+   "tipo": "parete",
+   "portante": false,
+   "verifica_termica": false,
+   "spessore_totale_mm": 260,
+   "strati": [
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 12.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Barriera al vapore",
+     "spessore_mm": 0.3,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "OSB",
+     "spessore_mm": 15,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Lana di roccia",
+     "spessore_mm": 120,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "OSB",
+     "spessore_mm": 15,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Lana di roccia a cappotto",
+     "spessore_mm": 80,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Intonaco",
+     "spessore_mm": 20,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    }
+   ]
+  },
+  {
+   "codice": "DEMANIO-M7",
+   "tipo": "tramezzo",
+   "portante": false,
+   "verifica_termica": false,
+   "spessore_totale_mm": 100,
+   "strati": [
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 12.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Lana di roccia",
+     "spessore_mm": 80,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 12.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    }
+   ]
+  },
+  {
+   "codice": "DEMANIO-M8",
+   "tipo": "tramezzo",
+   "portante": false,
+   "verifica_termica": false,
+   "spessore_totale_mm": 150,
+   "strati": [
+    {
+     "nome": "Cartongesso doppio",
+     "spessore_mm": 25,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Intercapedine",
+     "spessore_mm": 20,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Lana di roccia",
+     "spessore_mm": 80,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Cartongesso doppio",
+     "spessore_mm": 25,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    }
+   ]
+  },
+  {
+   "codice": "DEMANIO-M9",
+   "tipo": "tramezzo",
+   "portante": false,
+   "verifica_termica": false,
+   "spessore_totale_mm": 200,
+   "strati": [
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 12.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Intercapedine",
+     "spessore_mm": 22.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Lana di roccia",
+     "spessore_mm": 60,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 12.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Intercapedine",
+     "spessore_mm": 20,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Lana di roccia",
+     "spessore_mm": 60,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    },
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 12.5,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Agenzia del Demanio, abaco murature Ae.23, Como (2021)"
+    }
+   ]
+  }
+ ],
+ "intervento": "riqualificazione"
+}

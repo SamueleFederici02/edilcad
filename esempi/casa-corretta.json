@@ -1,0 +1,158 @@
+{
+ "intervento": "riqualificazione",
+ "zona_climatica": "E",
+ "ags_slv_g": 0.06,
+ "tolleranza_mm": 2,
+ "layer": {
+  "A-MURO-PORT-M1": {
+   "linea_mm": 0.5
+  },
+  "A-MURO-PORT-M2": {
+   "linea_mm": 0.5
+  },
+  "A-MURO-TRAM-T1": {
+   "linea_mm": 0.35
+  },
+  "A-ISOL-M1": {
+   "linea_mm": 0.18
+  },
+  "A-LOCALI": {
+   "linea_mm": 0.13
+  },
+  "A-PORTE-INT": {
+   "linea_mm": 0.25
+  },
+  "A-PORTE-ING": {
+   "linea_mm": 0.25
+  },
+  "A-QUOTE": {
+   "linea_mm": 0.18
+  }
+ },
+ "pacchetti": [
+  {
+   "codice": "M1",
+   "tipo": "parete",
+   "portante": true,
+   "blocco": "semipieni",
+   "strato_portante": "Blocco semipieno",
+   "altezza_mm": 2700,
+   "verifica_termica": true,
+   "spessore_totale_mm": 430,
+   "fonte": "Capitolato di prova, art. 3.1",
+   "strati": [
+    {
+     "nome": "Intonaco interno",
+     "spessore_mm": 15,
+     "lambda": 0.7,
+     "layer": null,
+     "fonte": "Capitolato di prova, art. 3.1"
+    },
+    {
+     "nome": "Blocco semipieno",
+     "spessore_mm": 300,
+     "lambda": 0.25,
+     "layer": "A-MURO-PORT-M1",
+     "fonte": "Capitolato di prova, art. 3.1"
+    },
+    {
+     "nome": "Isolante",
+     "spessore_mm": 100,
+     "lambda": 0.035,
+     "layer": "A-ISOL-M1",
+     "fonte": "Capitolato di prova, art. 5.2"
+    },
+    {
+     "nome": "Intonaco esterno",
+     "spessore_mm": 15,
+     "lambda": 0.9,
+     "layer": null,
+     "fonte": "Capitolato di prova, art. 5.2"
+    }
+   ]
+  },
+  {
+   "codice": "M2",
+   "tipo": "parete",
+   "portante": true,
+   "blocco": "pieni",
+   "altezza_mm": 2700,
+   "spessore_totale_mm": 250,
+   "fonte": "Capitolato di prova, art. 3.2",
+   "strati": [
+    {
+     "nome": "Mattone pieno",
+     "spessore_mm": 250,
+     "lambda": null,
+     "layer": "A-MURO-PORT-M2",
+     "fonte": "Capitolato di prova, art. 3.2"
+    }
+   ]
+  },
+  {
+   "codice": "T1",
+   "tipo": "tramezzo",
+   "portante": false,
+   "spessore_totale_mm": 100,
+   "fonte": "Capitolato di prova, art. 4.1",
+   "strati": [
+    {
+     "nome": "Laterizio forato",
+     "spessore_mm": 100,
+     "lambda": null,
+     "layer": "A-MURO-TRAM-T1",
+     "fonte": "Capitolato di prova, art. 4.1"
+    }
+   ]
+  }
+ ],
+ "locali": {
+  "layer": "A-LOCALI",
+  "elenco": [
+   {
+    "nome": "Soggiorno",
+    "tipo": "soggiorno",
+    "altezza_mm": 2700,
+    "finestra_m2": 3.0
+   },
+   {
+    "nome": "Cucina",
+    "tipo": "cucina",
+    "altezza_mm": 2700,
+    "finestra_m2": 2.0
+   },
+   {
+    "nome": "Camera 1",
+    "tipo": "camera singola",
+    "altezza_mm": 2700,
+    "finestra_m2": 2.2
+   },
+   {
+    "nome": "Camera 2",
+    "tipo": "camera doppia",
+    "altezza_mm": 2700,
+    "finestra_m2": 2.5
+   },
+   {
+    "nome": "Bagno",
+    "tipo": "bagno",
+    "altezza_mm": 2400
+   },
+   {
+    "nome": "Corridoio",
+    "tipo": "corridoio",
+    "altezza_mm": 2400
+   },
+   {
+    "nome": "Camera 3",
+    "tipo": "camera singola",
+    "altezza_mm": 2700,
+    "finestra_m2": 2.0
+   }
+  ]
+ },
+ "porte": {
+  "layer_ingresso": "A-PORTE-ING",
+  "layer_interne": "A-PORTE-INT"
+ }
+}

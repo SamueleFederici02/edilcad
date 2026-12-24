@@ -1,0 +1,156 @@
+{
+ "ambito": "Regione Emilia-Romagna",
+ "avvertenze": [
+  "Trasmittanze: solo riqualificazione energetica (sezione D), esclusa la categoria E.8. Valori riletti il 24/12/2026 sul Bollettino regionale n. 145 del 5/6/2026 (lettura automatica, concorde con una seconda copia).",
+  "Il limite comprende per intero i ponti termici interni alla struttura e per meta quelli sul perimetro dell'intervento (D.1.6, punto 4).",
+  "Sottotetti (L.R. 11/1998, art. 2): edificio iscritto al catasto e sottotetto esistente al 31/12/2013, territorio urbanizzato o urbanizzabile, almeno 25% della superficie utile residenziale. Il Comune può escludere ambiti e tipologie.",
+  "Nei Comuni montani l'altezza media dei locali abitabili scende a 2,20 m: non inserita, da aggiungere solo dopo aver verificato l'elenco della L.R. 2/2004.",
+  "Recupero del sottotetto: con opere strutturali serve miglioramento o adeguamento sismico dell'edificio; senza opere, verifica dei solai."
+ ],
+ "norme_locali": [
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "parete",
+   "zona": "D",
+   "massimo": 0.32,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.1",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "parete",
+   "zona": "E",
+   "massimo": 0.28,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.1",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "parete",
+   "zona": "F",
+   "massimo": 0.26,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.1",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "copertura",
+   "zona": "D",
+   "massimo": 0.26,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.2",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "copertura",
+   "zona": "E",
+   "massimo": 0.24,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.2",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "copertura",
+   "zona": "F",
+   "massimo": 0.22,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.2",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "pavimento",
+   "zona": "D",
+   "massimo": 0.32,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.3",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "pavimento",
+   "zona": "E",
+   "massimo": 0.29,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.3",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "trasmittanza",
+   "tipo": "pavimento",
+   "zona": "F",
+   "massimo": 0.28,
+   "maggiorazione_isolamento_interno": 0.3,
+   "comprende_ponti_termici": true,
+   "articolo": "DGR 967/2015 come modificata dalla DGR 792/2026, All. 2, tab. D.1.3",
+   "url": "https://bur.regione.emilia-romagna.it/area-bollettini/n-145-del-05-06-2026-parte-seconda/bollettino_view/++widget++form.widgets.pdf_firmato/@@download",
+   "vigente_dal": "2026-06-03",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "sottotetto_altezza_media",
+   "locale": "sottotetto",
+   "minimo": 2400,
+   "articolo": "L.R. 11/1998, art. 2",
+   "url": "https://edizionieuropee.it/law/html/109/er4_01_35.html",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "sottotetto_altezza_media_servizi",
+   "locale": "sottotetto",
+   "minimo": 2200,
+   "articolo": "L.R. 11/1998, art. 2",
+   "url": "https://edizionieuropee.it/law/html/109/er4_01_35.html",
+   "letto_il": "2026-12-24"
+  },
+  {
+   "ente": "Regione Emilia-Romagna",
+   "oggetto": "sottotetto_aeroilluminante",
+   "locale": "sottotetto",
+   "minimo": 0.0625,
+   "articolo": "L.R. 11/1998, art. 2",
+   "url": "https://edizionieuropee.it/law/html/109/er4_01_35.html",
+   "letto_il": "2026-12-24"
+  }
+ ]
+}

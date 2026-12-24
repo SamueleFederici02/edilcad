@@ -1,0 +1,28 @@
+# Superfici e computo
+
+```sh
+python3 scripts/quantita.py disegno.dxf regole.json --csv computo.csv
+```
+
+Il CSV si apre in Excel (separatore `;`, virgola decimale). Uscita 1 = ci sono righe `ATTENZIONE` da risolvere o riportare all'utente.
+
+## Superfici
+
+- **Calpestabile:** somma dei contorni sul layer dei locali, senza muri né soglie delle porte. Se il contorno è disegnato sul muro grezzo, gli intonaci non sono tolti: dirlo.
+- **Catastale (stima):** DPR 138/1998, allegato C, gruppo R (abitazioni). Fonte letta il 24/12/2026: https://servizi.regione.piemonte.it/media/647/download
+  - muri interni ed esterni per intero fino a 50 cm; muri in comune a metà, fino a 25 cm
+  - esclusi i locali sotto 1,50 m di altezza utile
+  - balconi comunicanti 30% fino a 25 m² e 10% oltre; non comunicanti 15% e 5%
+  - cantine e soffitte 50% se comunicanti, 25% se no
+  - corti e giardini 10% fino alla superficie dei vani, 2% oltre; regole diverse per le ville
+  - pertinenze contate al massimo per metà della superficie dei vani
+- **Muri in comune** con vicini o scale: una LINE sulla mezzeria, sul layer `catasto.layer_muri_comuni`. Senza, il risultato è troppo alto.
+- Non coperti: box, negozi, uffici, più piani, scale interne, locali con altezza variabile, cavedi. La superficie ufficiale è quella in visura; quella commerciale segue altri criteri.
+
+## Computo
+
+- Ogni strato con un layer è **misurato**; gli altri sono stimati sullo strato misurato più vicino.
+- I muri si disegnano interrotti nei vani. Lo script misura i vani e li confronta con `aperture`: se coincidono aggiunge il muro sopra e sotto, altrimenti lo dice e non lo aggiunge.
+- `tipo`: `finestra`, `ingresso` (una faccia interna) o `porta` (due facce).
+- Pareti interne = perimetro dei locali per altezza, meno le aperture.
+- Quantità nette: niente sfridi, spallette, architravi, ponteggi, solai e massetti, prezzi. Molti prezzari contano i vani "vuoto per pieno" sotto una certa misura: chiedere quale prezzario si usa e leggerne le norme di misurazione prima di fare un preventivo.

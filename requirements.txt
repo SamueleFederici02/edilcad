@@ -1,0 +1,6 @@
+ezdxf>=1.4
+shapely>=2.0
+matplotlib
+opencv-python-headless
+pypdfium2
+numpy

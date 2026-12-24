@@ -1,0 +1,170 @@
+{
+  "nota": "MODELLO: valori dei pacchetti di esempio, da sostituire. I dati del progetto si compilano ogni volta.",
+  "progetto": {
+    "programma_cad": {
+      "valore": null,
+      "fonte": null
+    },
+    "nazione": {
+      "valore": null,
+      "fonte": null
+    },
+    "comune": {
+      "valore": null,
+      "fonte": null
+    },
+    "provincia": {
+      "valore": null,
+      "fonte": null
+    },
+    "regione": {
+      "valore": null,
+      "fonte": null
+    },
+    "destinazione_uso": {
+      "valore": null,
+      "fonte": null
+    },
+    "data_intervento": {
+      "valore": null,
+      "fonte": null
+    },
+    "epoca_edificio": {
+      "valore": null,
+      "fonte": null
+    },
+    "vincoli": {
+      "valore": null,
+      "fonte": null
+    },
+    "piano": {
+      "valore": null,
+      "fonte": null
+    },
+    "scala_originale": {
+      "valore": null,
+      "fonte": null
+    }
+  },
+  "norme_locali": [],
+  "intervento": null,
+  "zona_climatica": null,
+  "ags_slv_g": null,
+  "layer_portanti": [
+    "A-PILASTRI"
+  ],
+  "tolleranza_mm": 2,
+  "layer": {
+    "A-MURO-PORT-M1": {
+      "linea_mm": 0.5
+    },
+    "A-ISOL-M1": {
+      "linea_mm": 0.18
+    },
+    "A-MURO-TRAM-T1": {
+      "linea_mm": 0.35
+    }
+  },
+  "pacchetti": [
+    {
+      "codice": "M1",
+      "tipo": "parete",
+      "portante": true,
+      "blocco": "semipieni",
+      "altezza_mm": 2700,
+      "verifica_termica": true,
+      "spessore_totale_mm": 430,
+      "strati": [
+        {
+          "nome": "Intonaco interno",
+          "spessore_mm": 15,
+          "lambda": 0.7,
+          "layer": null,
+          "fonte": "esempio"
+        },
+        {
+          "nome": "Blocco semipieno",
+          "spessore_mm": 300,
+          "lambda": 0.25,
+          "layer": "A-MURO-PORT-M1",
+          "fonte": "esempio"
+        },
+        {
+          "nome": "Isolante",
+          "spessore_mm": 100,
+          "lambda": 0.035,
+          "layer": "A-ISOL-M1",
+          "fonte": "esempio"
+        },
+        {
+          "nome": "Intonaco esterno",
+          "spessore_mm": 15,
+          "lambda": 0.9,
+          "layer": null,
+          "fonte": "esempio"
+        }
+      ]
+    },
+    {
+      "codice": "T1",
+      "tipo": "tramezzo",
+      "portante": false,
+      "verifica_termica": false,
+      "spessore_totale_mm": 100,
+      "strati": [
+        {
+          "nome": "Laterizio forato",
+          "spessore_mm": 100,
+          "lambda": null,
+          "layer": "A-MURO-TRAM-T1",
+          "fonte": "esempio"
+        }
+      ]
+    }
+  ],
+  "aeroilluminante": {
+    "escludi_sotto_mm": 0,
+    "fonte": null
+  },
+  "locali": {
+    "layer": "A-LOCALI",
+    "elenco": [
+      {
+        "nome": "Soggiorno",
+        "tipo": "soggiorno",
+        "altezza_mm": 2700,
+        "finestre": [
+          {
+            "nome": "F1",
+            "larghezza_mm": 1400,
+            "altezza_mm": 1500,
+            "davanzale_mm": 900,
+            "quota_apribile": 1.0,
+            "vetro_m2": null
+          }
+        ]
+      }
+    ]
+  },
+  "porte": {
+    "layer_ingresso": "A-PORTE-ING",
+    "layer_interne": "A-PORTE-INT"
+  },
+  "aperture": [
+    {
+      "pacchetto": "M1",
+      "tipo": "finestra",
+      "larghezza_mm": 1400,
+      "altezza_mm": 1500,
+      "quantita": 1
+    }
+  ],
+  "catasto": {
+    "layer_muri_comuni": "A-MURO-COMUNE",
+    "balconi_m2": [],
+    "balconi_non_comunicanti_m2": [],
+    "accessori_comunicanti_m2": [],
+    "accessori_non_comunicanti_m2": [],
+    "area_scoperta_m2": []
+  }
+}

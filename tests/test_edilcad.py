@@ -1,0 +1,93 @@
+"""Prove su disegni inventati con risultato noto: python -m unittest discover tests"""
+import json, os, subprocess, sys, tempfile, unittest
+import cv2
+import ezdxf
+import numpy as np
+
+QUI = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(QUI, "..", "edilcad", "scripts")
+NORME = os.path.join(QUI, "..", "edilcad", "assets", "norme")
+sys.path[:0] = [QUI, SCRIPT]
+import casa_prova
+import controlla_dxf
+
+
+def lancia(nome, *arg):
+    return subprocess.run([sys.executable, os.path.join(SCRIPT, nome), *arg], capture_output=True, text=True, encoding="utf-8",
+                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+
+
+class Prove(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.f = lambda self, n: os.path.join(cls.tmp.name, n)
+        casa_prova.casa(os.path.join(cls.tmp.name, "ok"), False)
+        casa_prova.casa(os.path.join(cls.tmp.name, "ko"), True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_casa_corretta_senza_errori(self):
+        o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json")).stdout
+        self.assertIn(" 0 ERRORE, 0 AVVISO", o)
+
+    def test_errori_noti_tutti_trovati(self):
+        o = lancia("controlla_dxf.py", self.f("ko.dxf"), self.f("ko.json")).stdout
+        for atteso in ("muro portante disegnato 180 mm, minimo 200", "misurati 60.0 mm, previsti 100", "misurati 80.0 mm, previsti 100",
+                       "linea 0.18 mm, prevista 0.35", "quota scritta '3,60'", "Soggiorno: superficie finestrata", "Camera 2: 13.77 m2",
+                       "Bagno: altezza dichiarata 2.30", "Camera 3: 7.70 m2", "luce netta 780 mm", "luce netta 700 mm"):
+            self.assertIn(atteso, o)
+
+    def test_confronto_segnala_muro_portante_tolto(self):
+        d = ezdxf.readfile(self.f("ok.dxf"))
+        muri = d.modelspace().query('LWPOLYLINE[layer=="A-MURO-PORT-M2"]')
+        d.modelspace().delete_entity(muri[-1])
+        d.saveas(self.f("tolto.dxf"))
+        o = lancia("controlla_dxf.py", self.f("tolto.dxf"), self.f("ok.json"), "--confronta", self.f("ok.dxf")).stdout
+        self.assertIn("FERMARSI: elemento portante rimosso", o)
+        o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json"), "--confronta", self.f("ok.dxf")).stdout
+        self.assertIn("nessuna rimozione rilevata", o)
+
+    def test_originale_mai_sovrascritto(self):
+        o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json"), "--segna", self.f("ok.dxf"))
+        self.assertEqual(o.returncode, 2)
+
+    def test_superfici(self):
+        j = json.load(open(self.f("ok.json"), encoding="utf-8"))
+        j["catasto"] = {}
+        json.dump(j, open(self.f("sup.json"), "w"))
+        o = lancia("quantita.py", self.f("ok.dxf"), self.f("sup.json")).stdout
+        self.assertIn("90.88 m2", o)
+        self.assertIn("muri compresi: 112.20 m2", o)
+
+    def test_archivi_norme_completi(self):
+        for n in os.listdir(NORME):
+            for r in json.load(open(os.path.join(NORME, n), encoding="utf-8"))["norme_locali"]:
+                self.assertTrue(controlla_dxf.completa(r), (n, r))
+
+    def test_altezza_media_sottotetto(self):
+        h, _ = controlla_dxf.altezza_media({"falde": [{"altezza_min_mm": 1200, "altezza_max_mm": 3200, "larghezza_mm": 4000}]})
+        self.assertAlmostEqual(h, 2500)
+
+    def test_ricalco_scansione(self):
+        """Stanza 6 x 4 m con tramezzo, a 1:200 e 300 dpi, ruotata: ingombro entro 5 cm."""
+        im = np.full((1200, 1600), 255, np.uint8)
+        k = 300 / 25.4 / 200
+        a, b, s = 400, 400, round(300 * k)
+        L, H = round(6000 * k), round(4000 * k)
+        cv2.rectangle(im, (a, b), (a + L, b + H), 0, -1)
+        cv2.rectangle(im, (a + s, b + s), (a + L - s, b + H - s), 255, -1)
+        im = cv2.warpAffine(im, cv2.getRotationMatrix2D((800, 600), 1.5, 1), (1600, 1200), borderValue=255)
+        cv2.imwrite(self.f("scan.png"), im)
+        lancia("planimetria.py", "prepara", self.f("scan.png"), self.f("pag.png"))
+        lancia("planimetria.py", "rileva", self.f("pag.png"), "--json", self.f("p.json"))
+        m = json.load(open(self.f("p.json")))["muri_pieni"]
+        self.assertEqual(len(m), 4)
+        x = [q[0] for w in m for q in (w["da"], w["a"])]
+        self.assertLess(abs((max(x) - min(x)) / k - 6000), 50)
+
+
+if __name__ == "__main__":
+    unittest.main()
