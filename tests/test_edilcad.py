@@ -241,6 +241,26 @@ class Prove(unittest.TestCase):
         self.assertRegex(o, r"Non controllato +Demolizioni")
         self.assertRegex(o, r"Fuori portata +Acustica")
 
+    def test_risvolto_alla_finestra_non_e_un_errore(self):
+        def disegno(nome, infisso):
+            d = ezdxf.new(units=4)
+            for n in ("isolanti", "serramenti"):
+                d.layers.add(n)
+            m = d.modelspace()
+            # 10 cm sul muro, 3 cm per 12 cm nel vano, poi il telaio.
+            for x0, y0, x1, y1 in ((0, 0, 2970, 100), (2970, 0, 3000, 100), (2970, 100, 3000, 220)):
+                m.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "isolanti"})
+            if infisso:
+                m.add_line((3000, 225), (3800, 225), dxfattribs={"layer": "serramenti"})
+            d.saveas(self.f(nome))
+        disegno("si.dxf", True)
+        disegno("no.dxf", False)
+        r = self.regole("ri.json", pacchetti=[{"codice": "P", "tipo": "parete", "portante": False, "strati": [{"nome": "EPS", "spessore_mm": 100, "layer": "isolanti", "fonte": "x"}]}])
+        o = lancia("controlla_dxf.py", self.f("si.dxf"), r).stdout
+        self.assertIn("risvolti accanto agli infissi, 30 mm", o)
+        self.assertNotIn("ERRORE  ", o)
+        self.assertIn("misurati 30.0 mm, previsti 100", lancia("controlla_dxf.py", self.f("no.dxf"), r).stdout)
+
     def test_isolanti_come_riempimento_divisi_per_colore(self):
         d = ezdxf.new(units=4)
         d.layers.add("isolanti")

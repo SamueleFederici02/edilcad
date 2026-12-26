@@ -772,6 +772,14 @@ def controlla_dxf(doc, regole, k):
             mancano.append(f"{p['codice']} ({', '.join(senza)})")
     if mancano:
         dico("NON VERIFICATO", "strati senza layer, spessore non misurato nel disegno: " + "; ".join(mancano))
+    infissi = None
+    telai = [q for n, (sg, _) in per_layer.items() if re.search(r"infiss|serrament|finestr|window|glaz", n) for q in sg]
+    if telai:
+        try:
+            from shapely.geometry import MultiLineString
+            infissi = MultiLineString([(q[:2], q[2:]) for q in telai])
+        except ImportError:
+            pass
     for lay, voci in attesi.items():
         previsti = sorted({s["spessore_mm"] for _, s in voci})
         eti = ", ".join(f"{p['codice']} '{s['nome']}'" for p, s in voci) + f" ({lay})"
@@ -809,6 +817,28 @@ def controlla_dxf(doc, regole, k):
             dico("NON VERIFICATO", f"{eti}: più lati senza faccia opposta, il più lungo di {l:.0f} mm vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
         for l, x, y in soli:
             dico("NON VERIFICATO", f"{eti}: lato di {l:.0f} mm senza faccia opposta, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
+        # Accanto a finestre e porte l'isolante gira verso il telaio ed è più sottile per forza:
+        # lo spessore del muro lì non vale. Sono lati corti che toccano quasi un infisso.
+        risvolti = []
+        if infissi is not None and all(isolante(s) for _, s in voci):
+            from shapely.geometry import LineString
+            corti = []
+            for gruppo in diversi.values():
+                for g in gruppo:
+                    q = lato.get((round(g[1] * k), round(g[2] * k)))
+                    if g[0] < previsti[0] and g[3] <= 400 and q:
+                        corti.append((g, LineString([(q[0], q[1]), (q[2], q[3])])))
+            presi = [(g, l) for g, l in corti if l.distance(infissi) * k <= 60]
+            # Lo spigolo dove il risvolto gira sul muro: stesso spessore e a contatto.
+            presi += [(g, l) for g, l in corti if l.distance(infissi) * k > 60
+                      and any(abs(g[0] - h[0]) <= 1 and l.distance(m) * k <= 1 for h, m in presi)]
+            risvolti = [g for g, _ in presi]
+            tolti = {id(g) for g in risvolti}
+            diversi = {ch: r for ch, gruppo in diversi.items() if (r := [g for g in gruppo if id(g) not in tolti])}
+        if risvolti:
+            d, x, y, l = max(risvolti, key=lambda g: g[3])
+            sp = sorted({round(g[0]) for g in risvolti})
+            dico("NON VERIFICATO", f"{eti}: risvolti accanto agli infissi, {' - '.join(f'{v}' for v in (sp[:1] + sp[-1:] if len(sp) > 1 else sp))} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia(risvolti))
         for gruppo in diversi.values():
             # Più isolante del previsto isola meglio: è da segnalare, non è un errore. Meno isolante resta un errore.
             piu = all(isolante(s) for _, s in voci) and min(g[0] for g in gruppo) > previsti[-1]
@@ -1084,6 +1114,7 @@ SEMPLICI = [
     (r"FERMARSI: elemento portante rimosso o ridotto: circa ([\d.]+) x ([\d.]+) m", "FERMARSI. Manca un elemento portante di circa {0} x {1} m."),
     (r"FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante: circa ([\d.]+) x ([\d.]+) m", "FERMARSI. Qui c'era un muro o un blocco spesso, circa {0} x {1} m, che nel nuovo disegno manca. Potrebbe essere portante."),
     (r"(\S+) '(.+?)' \((.+?)\): misurati ([\d.]+) mm, previsti ([\d. o]+) mm(?:, su \d+ lati \(circa ([\d.]+) m\))?", None),
+    (r"\S+ '(.+?)' \(.+?\): risvolti accanto agli infissi, (.+?) mm", "{0}, risvolti accanto a finestre e porte: spessore {1} mm. È normale che siano più sottili del muro. Chiedere solo se il punto freddo attorno al telaio è stato verificato."),
     (r"pareti sottili rimosse o ridotte, il tecnico confermi che non siano portanti \((.+?)\)", "Pareti sottili tolte ({0}). Il tecnico confermi che non reggono nulla."),
     (r"porte riconosciute dall'arco: (.+)\. Misurare la luce netta", "Porte: misurare sul posto il passaggio libero. Ante lette dal disegno: {0}."),
     (r"fattore medio di luce diurna.*", "Luce diurna media non calcolata: servono i dati dei vetri e degli edifici di fronte."),

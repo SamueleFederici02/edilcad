@@ -29,3 +29,7 @@ Esempi di pacchetti da documenti pubblici, utili per il formato: `assets/esempi-
 ## Più documenti sullo stesso muro
 
 In una pratica reale lo stesso isolante può comparire con spessori diversi nella Legge 10 depositata, nella sua revisione, nella tavola e nel disegno di cantiere. Elencare documento, data e valore di ciascuno, senza scegliere: chiedere al tecnico quale vale e se la modifica è stata depositata. Controllare anche che il materiale sia lo stesso, perché a parità di spessore isola in modo diverso.
+
+## Risvolti accanto a finestre e porte
+
+Lo spessore in capitolato vale per la parete. Nel vano della finestra l'isolante gira verso il telaio ed è quasi sempre più sottile, perché non c'è spazio: non è un errore. Lo script riconosce i tratti corti vicini a un infisso e li riporta come "non verificato". La domanda giusta per il tecnico è se il ponte termico attorno al telaio è stato verificato, per evitare condensa e muffa, non perché manchino i centimetri del muro.
