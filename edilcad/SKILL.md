@@ -71,6 +71,10 @@ Per ridisegnare una planimetria, anche catastale, segui [references/planimetria-
 
 Per superficie calpestabile, catastale e quantità di muri, isolanti e intonaci segui [references/superfici-computo.md](references/superfici-computo.md). Prima esegui il controllo degli spessori: un computo su un disegno sbagliato è sbagliato.
 
+## Sezioni: solo con altezze variabili
+
+Se almeno una stanza ha `piani_falda` (sottotetto, tetto a vista, soffitto inclinato), il report aggiunge da solo la pianta delle altezze e una o due sezioni. **Con altezze fisse non produrle e non proporle.** Per scegliere le linee, averle in DXF o capire cosa resta fuori: [references/sezioni.md](references/sezioni.md). I modelli 3D non fanno parte della skill.
+
 ## Procedura
 
 1. **Leggi il capitolato** seguendo [references/capitolato.md](references/capitolato.md). Compila una copia di `assets/regole-modello.json`, che contiene solo valori di esempio: sostituiscili tutti.

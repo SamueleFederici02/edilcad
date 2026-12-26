@@ -553,6 +553,64 @@ Resistenza superficiale esterna                              0.040
         r = self.regole("lam.json", pacchetti=[{"codice": "P", "tipo": "parete", "portante": False, "strati": [{"nome": "Lana di roccia", "spessore_mm": 100, "lambda": 0.35, "fonte": "x"}]}])
         self.assertIn("alto per un isolante", lancia("controlla_dxf.py", "--solo-regole", r).stdout)
 
+    def casa_a_capanna(self, nome, **altro):
+        """Stanza 6 x 4 m, muri da 300, colmo a metà: 3,50 m al centro e 1,50 ai lati lunghi (pendenza 2/3)."""
+        d = ezdxf.new(units=4)
+        m = d.modelspace()
+        for x0, y0, x1, y1 in ((-300, -300, 6300, 0), (-300, 4000, 6300, 4300), (-300, 0, 0, 4000), (6000, 0, 6300, 4000)):
+            m.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "MURO"})
+        m.add_lwpolyline([(0, 0), (6000, 0), (6000, 4000), (0, 4000)], close=True, dxfattribs={"layer": "LOC"})
+        m.add_text("Studio", dxfattribs={"layer": "LOC"}).set_placement((1000, 1000))
+        d.saveas(self.f(nome + ".dxf"))
+        falde = [{"alta": {"punto": [3000, 0], "h_mm": 3500}, "bassa": {"punto": [x, 0], "h_mm": 1500}} for x in (0, 6000)]
+        stanza = {"nome": "Studio", "tipo": "camera singola", **(altro.pop("stanza", None) or {"piani_falda": falde})}
+        s = lambda n, t, lay=None: {"nome": n, "spessore_mm": t, "layer": lay, "fonte": "x"}
+        return self.f(nome + ".dxf"), self.regole(nome + ".json", locali={"layer": "LOC", "elenco": [stanza]}, pacchetti=[
+            {"codice": "M", "tipo": "parete", "portante": None, "strati": [s("Muro", 300, "MURO")]},
+            {"codice": "C", "tipo": "copertura", "stanze": "tutte", "strati": [s("Tegole", 50), s("Solaio", 200), s("Isolante", 100)]}], **altro)
+
+    def test_sezione_a_capanna(self):
+        import sezioni as S
+        dxf, r = self.casa_a_capanna("cap")
+        o = lancia("sezioni.py", dxf, r, "--dxf", self.f("cap-sez.dxf"), "--pdf", self.f("cap.pdf"))
+        self.assertEqual(o.returncode, 0, o.stderr)
+        self.assertRegex(o.stdout, r"Studio: altezza media 2.500 m")
+        self.assertRegex(o.stdout, r"Sezione A-A: Studio 6.00 m, da 1.50 a 1.50")
+        self.assertNotIn("B-B", o.stdout)
+        m = ezdxf.readfile(self.f("cap-sez.dxf")).modelspace()
+        soff = [list(e.vertices()) for e in m.query('LWPOLYLINE[layer=="SEZ-SOFFITTO"]')][0]
+        # Tre punti: gronda, colmo, gronda. Il muro sposta l'origine di 300 mm.
+        self.assertEqual([(round(x), round(y)) for x, y in soff], [(300, 1500), (3300, 3500), (6300, 1500)])
+        # Le quote valgono sul filo del muro (1,50), non dove passa la linea di quota.
+        self.assertEqual(sorted(round(e.dxf.defpoint3.y) for e in m.query("DIMENSION")), [1500, 1500, 1800, 1800, 3500])
+        muri = [list(e.vertices()) for e in m.query('LWPOLYLINE[layer=="SEZ-MURI"]')]
+        self.assertEqual(len(muri), 2)
+        # Al colmo gli strati si incontrano: 350 mm in perpendicolo valgono 350 x radice(1 + 4/9) in verticale, tagliati dal piano alto.
+        with open(r) as f:
+            reg = json.load(f)
+        casa = S.Casa(ezdxf.readfile(dxf), reg, 1)
+        self.assertAlmostEqual(float(casa.soffitto(casa.zone[0][0], np.array([[1500.0, 0]]), 350)[0]), 2500 + 350 * math.sqrt(1 + 4 / 9), delta=1)
+        self.assertEqual([x["nome"] for x in casa.strati_tetto("Studio")], ["Isolante", "Solaio", "Tegole"])
+
+    def test_sezione_scelta_dall_utente_e_altezze_da_togliere(self):
+        dxf, r = self.casa_a_capanna("cap2", altezze={"stato": "grezze", "da_togliere_mm": 100, "fonte": "x"}, sezioni={"linee": [{"nome": "X-X", "da": [1500, -1000], "a": [1500, 5000]}]})
+        o = lancia("sezioni.py", dxf, r).stdout
+        self.assertRegex(o, r"Sezione X-X: Studio 4.00 m, da 2.40 a 2.40")
+
+    def test_sezioni_solo_con_altezze_variabili(self):
+        import fitz
+        pagine = {}
+        for n, stanza in (("var", None), ("fissa", {"altezza_mm": 2700})):
+            dxf, r = self.casa_a_capanna(n, stanza=stanza)
+            lancia("controlla_dxf.py", dxf, r, "--pdf", self.f(n + ".pdf"))
+            with fitz.open(self.f(n + ".pdf")) as d:
+                pagine[n] = "".join(p.get_text() for p in d)
+        self.assertIn("Pianta delle altezze", pagine["var"])
+        self.assertIn("Sezione A-A", pagine["var"])
+        self.assertNotIn("Sezione", pagine["fissa"])
+        self.assertNotIn("Pianta delle altezze", pagine["fissa"])
+        self.assertIn("Altezze fisse", lancia("sezioni.py", *self.casa_a_capanna("fissa2", stanza={"altezza_mm": 2700})).stdout)
+
     def test_giunte_tra_pezzi_non_sono_spessori(self):
         # Un tramezzo a T fatto di tre pezzi: i lati di contatto non sono facce.
         d = ezdxf.new(units=4)

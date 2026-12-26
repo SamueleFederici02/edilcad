@@ -20,9 +20,12 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 - **Calcola** superficie calpestabile, stima catastale, quantità e demolizioni.
 
 - **Riassume le misure in tabelle** nel report: stanze, pareti, pavimenti, soffitti, tetto, demolizioni e confronto con il computo.
+- **Disegna pianta delle altezze e sezioni**, solo quando le altezze variano (sottotetti, tetti a vista), anche in DXF.
 - **Prepara una tavola con le domande** per il tecnico, numerate direttamente sulla pianta.
 
 ![Tabelle di misure e quantità nel report](esempi/deposito-bricherasio/misure.png)
+
+![Sezione di un sottotetto inventato](esempi/sezione.png)
 
 ![Ricalco di esempio](esempi/ricalco.png)
 
@@ -66,6 +69,7 @@ python edilcad/scripts/controlla_dxf.py esempi/casa-con-errori.dxf esempi/casa-c
 python edilcad/scripts/controlla_dxf.py dopo.dxf regole.json --confronta prima.dxf
 python edilcad/scripts/quantita.py disegno.dxf regole.json --prima stato-di-fatto.dxf --csv computo.csv
 python edilcad/scripts/controlla_dxf.py disegno.dxf regole.json --domande domande.pdf
+python edilcad/scripts/sezioni.py disegno.dxf regole.json --pdf sezioni.pdf --dxf sezioni.dxf
 python edilcad/scripts/converti_dwg.py disegno.dwg
 python edilcad/scripts/legge10.py relazione.pdf --json legge10.json
 python edilcad/scripts/indizi_portanti.py piani.json --pdf indizi.pdf
@@ -99,6 +103,7 @@ Altre prove, con gli stessi limiti:
 - **Ricalco con muri inclinati** (`tests/muri_obliqui.py`): 80 piante inventate, rovinate come vecchie scansioni. Muri pieni: 520 su 524 ritrovati, 4 proposte sbagliate. Muri a due linee: 486 su 524, 2 sbagliate; quasi tutti i mancanti sono tramezzi larghi 8 pixel.
 - **Una scansione vera del 1975-76**, a mano, piegata e a bassa risoluzione, con un'ala inclinata: angolo trovato da solo, coperto tra il 65% e il 77% dei muri esterni e delle scale, con diversi falsi. Serve come base, non come ricalco finito.
 - **Relazioni Legge 10 vere:** 8 relazioni pubbliche con stratigrafie, di quattro programmi. Tutte le schede lette; una sola, di pagina incompleta, segnalata come "non verificata".
+- **Sezioni confrontate con quelle depositate** di un sottotetto vero (non ripubblicabile): cinque altezze ricalcolate entro 1 cm. Una sesta differisce di 4 cm, ma non si sa in quale punto esatto sia stata misurata.
 - **Un appartamento intero** da un progetto pubblico veneto (documenti non ripubblicabili). Il ricalco copre il 95% dei muri della tavola originale e i m² coincidono con quelli scritti. La prima esecuzione ha dato 5 errori, di cui 4 falsi: ora corretti. Il confronto tra i documenti ha trovato, tra l'altro, un muro da 15 cm computato 1,5 cm e tre misure dell'abaco diverse dalla pianta.
 
 ## Limiti principali
@@ -109,6 +114,7 @@ Altre prove, con gli stessi limiti:
 - I risvolti accanto agli infissi si riconoscono solo se finestre e porte sono su un layer con un nome riconoscibile (per esempio "serramenti" o "infissi"). Un tratto di parete troppo sottile, lungo meno di 40 cm e attaccato a una finestra, esce come "non verificato" e non come errore.
 - Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile; formati provati: Edilclima, TerMus di ACCA, Mc4Suite, Blumatica Energy e un modulo dell'Emilia-Romagna). Non rifà il calcolo.
 - Le quantità contano solo le stanze e i pacchetti indicati: niente impianti, sfridi, sporgenze del tetto e pezzi speciali. Con altezze variabili i m² delle pareti valgono solo dove l'altezza è nota.
+- Le sezioni partono dalle falde dichiarate, non da un rilievo. Gronde, travi, solai senza spessore indicato e ciò che si vede oltre il taglio non sono disegnati. Niente modelli 3D.
 - Non conosce ancora le regole dei luoghi di lavoro (D.Lgs. 81/2008) e controlla solo in parte i bagni accessibili.
 - Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.
 - Se il report non segnala nulla, non significa che il progetto sia a norma. L'ultima pagina elenca cosa è stato controllato e cosa no.

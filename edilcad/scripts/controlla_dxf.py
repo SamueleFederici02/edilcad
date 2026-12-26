@@ -1538,7 +1538,7 @@ def scrivi_domande(doc, percorso, regole):
         print("ATTENZIONE  troppe domande per una pagina sola: accorciare i testi")
 
 
-def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=(), dati=None):
+def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=(), dati=None, sezioni=None):
     import textwrap
     import matplotlib
     matplotlib.use("Agg")
@@ -1603,6 +1603,9 @@ def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=(), dati=None):
         if dati:
             pagina_zone(pdf, plt, dati, nota, doc, dati.get("k", 1.0))
             pagine_misure(pdf, plt, dati, regole, nota)
+        if sezioni:
+            import sezioni as S
+            S.pagine(pdf, plt, sezioni, nota)
         if coperto:
             f = plt.figure(figsize=(11.69, 8.27))
             f.text(0.04, 0.94, "Cosa è stato controllato e cosa no", fontsize=14, weight="bold")
@@ -1848,11 +1851,19 @@ def main():
         if o.segna or o.pdf:
             # Con due piante nello stesso file, o spostate, le demolizioni non si possono sottrarre direttamente.
             dati = misure(doc, regole, k, prima if o.confronta and prima is not doc and not (o.zona_prima or o.sposta_prima) else None) if o.pdf else None
+            taglio = None
+            if o.pdf:
+                import sezioni as S
+                try:
+                    # Solo con altezze variabili: con quote fisse una sezione non aggiunge niente.
+                    taglio = S.prepara(doc, regole, k)
+                except (KeyError, TypeError, ValueError, ZeroDivisionError) as err:
+                    print(f"Sezioni non disegnate: dati delle falde incompleti ({err})")
             punti = segna(doc, k)
             if o.segna:
                 doc.saveas(o.segna)
             if o.pdf:
-                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole, coperto, dati)
+                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole, coperto, dati, taglio)
     c = Counter(e[0] for e in esiti)
     print(f"\nSoglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore.")
     print("Totale: " + ", ".join(f"{c[x]} {x}" for x in ("OK", "ERRORE", "AVVISO", "NON VERIFICATO")))
