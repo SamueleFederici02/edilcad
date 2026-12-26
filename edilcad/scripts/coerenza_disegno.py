@@ -248,7 +248,8 @@ def finestre(doc, regole, k, uso, mat):
     for l, voci in uso.items():
         for t in {s["spessore_mm"] for p, s in voci if p.get("tipo") == "parete"}:
             for largo, c in Q.vani(mat[l], t):
-                if not any(x.distance(Point(c)) < t + 150 and abs(x.length - largo) < 150 for x in linee):
+                # Basta che la porta stia nel vano: se la sua luce è sbagliata lo dice un altro controllo.
+                if not any(x.distance(Point(c)) < t + 150 and x.length < largo + 150 for x in linee):
                     vani.append((largo, Point(c)))
     fuori = []
     for loc in con:
@@ -261,7 +262,15 @@ def finestre(doc, regole, k, uso, mat):
         vicini = sorted(v for v, c in vani if q[0].distance(c) < 700)
         # Un vano per ogni finestra: solo allora il confronto è affidabile.
         dich = sorted(f["larghezza_mm"] for f in loc["finestre"] if f.get("larghezza_mm"))
-        if len(vicini) == len(dich) and any(abs(a - b) > 30 for a, b in zip(vicini, dich)):
+        # Con un vano in più, per esempio un passaggio allargato, si cercano comunque quelli dichiarati.
+        liberi, persi = list(vicini), []
+        for d in dich:
+            v = min(liberi, key=lambda v: abs(v - d), default=None)
+            if v is not None and abs(v - d) <= 30:
+                liberi.remove(v)
+            else:
+                persi.append(d)
+        if persi and len(vicini) >= len(dich):
             c = q[0].representative_point()
             fuori.append((f"{loc['nome']}: finestre dichiarate larghe {', '.join(f'{x / 10:g}' for x in dich)} cm, nel disegno i vani sono {', '.join(f'{x / 10:.0f}' for x in vicini)} cm", (c.x, c.y), "DISEGNO"))
     return fuori

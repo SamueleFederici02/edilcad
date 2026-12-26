@@ -1,6 +1,7 @@
 """Prova degli errori nascosti: piante casuali corrette, un errore a caso in ognuna, conteggio di quanti vengono trovati.
 
     python tests/errori_nascosti.py [prove per tipo] [seme] [--json esito.json]
+    python tests/errori_nascosti.py --insieme [piante] [seme]      da 2 a 6 errori diversi nella stessa pianta
 
 La geometria e la posizione dell'errore cambiano a ogni prova. Un errore è TROVATO solo se compare un ERRORE o un AVVISO nuovo
 che parla della cosa giusta e, quando ha una posizione, entro 1,5 m dal punto. Se compare solo NON VERIFICATO è contato a parte."""
@@ -132,7 +133,7 @@ def regole_di(P):
     M = P["mis"]
     S = lambda n, mm, l, lay: {"nome": n, "spessore_mm": mm, "lambda": l, "layer": lay, "fonte": "Capitolato inventato"}
     fin = lambda n: {"finestre": [{"nome": "F", "larghezza_mm": P["finestre"][n][0], "altezza_mm": P["finestre"][n][1], "davanzale_mm": 900, "quota_apribile": 1.0, "vetro_m2": round(P["finestre"][n][0] * P["finestre"][n][1] / 1e6, 3)}]} if n in P["finestre"] else {}
-    return {"intervento": "nuova", "intervento_energetico": "riqualificazione", "zona_climatica": "B", "ags_slv_g": 0.06, "tolleranza_mm": 2, "layer_portanti": ["A-PILASTRI", "A-MURO-PORT-M1", "A-MURO-PORT-M2"],
+    return {"intervento": "nuova", "intervento_energetico": "riqualificazione", "zona_climatica": "B", "ags_slv_g": 0.06, "altezze": {"stato": "finite", "fonte": "Capitolato inventato"}, "tolleranza_mm": 2, "layer_portanti": ["A-PILASTRI", "A-MURO-PORT-M1", "A-MURO-PORT-M2"],
             "layer": {n: {"linea_mm": w} for n, w in (("A-MURO-PORT-M1", .5), ("A-MURO-PORT-M2", .5), ("A-MURO-TRAM-T1", .35), ("A-ISOL-M1", .18), ("A-PILASTRI", .5), ("A-LOCALI", .13), ("A-PORTE-INT", .25), ("A-PORTE-ING", .25), ("A-QUOTE", .18))},
             "pacchetti": [{"codice": "M1", "tipo": "parete", "portante": True, "blocco": "semipieni", "strato_portante": "Blocco", "altezza_mm": 2700, "verifica_termica": True, "spessore_totale_mm": M["t1"] + M["ti"] + 30,
                            "strati": [S("Intonaco interno", 15, .7, None), S("Blocco", M["t1"], .2, "A-MURO-PORT-M1"), S("Isolante", M["ti"], .034, "A-ISOL-M1"), S("Intonaco esterno", 15, .9, None)]},
@@ -257,16 +258,96 @@ def prova(arg):
     if nuove is None:
         return tipo, seme, "CRASH", err
     nuove = [l for l in nuove if l not in base]
-    lung *= 0.1 if P["stile"] == "contorni in cm" else 1
-    vicino = 150 if P["stile"] == "contorni in cm" else 1500
     p = p and porta(P, *p)
-    def giusta(l):
-        if not re.search(parole, l):
-            return False
-        q = re.findall(r"\((-?\d+\.\d+), (-?\d+\.\d+)\)", l)
-        return p is None or not q or any(math.dist(p, (float(a), float(b))) < vicino + lung / 2 for a, b in q)
-    forti, deboli = [l for l in nuove if not l.startswith("NON") and giusta(l)], [l for l in nuove if l.startswith("NON") and giusta(l)]
+    va = lambda l: giusta(l, p, lung, parole, P["stile"])
+    forti, deboli = [l for l in nuove if not l.startswith("NON") and va(l)], [l for l in nuove if l.startswith("NON") and va(l)]
     return tipo, seme, "TROVATO" if forti else "DA VERIFICARE" if deboli else "SFUGGITO", (forti or deboli or nuove)[:2] + [P["stile"]]
+
+
+class Pezzo(list):
+    """Un elemento della pianta con un numero, per sapere se due errori toccano la stessa cosa."""
+    uid = None
+
+
+def impronta(P, R):
+    d = {(q, e.uid): tuple(e) for q in ("muri", "porte", "pilastri", "quote", "stanze") for e in P[q] if isinstance(e, Pezzo)}
+    d.update({("linea", k): v for k, v in P["linee"].items()})
+    for l in R["locali"]["elenco"]:
+        d.update({(l["nome"], k): json.dumps(v) for k, v in l.items()})
+    for q in R["pacchetti"]:
+        d.update({(q["codice"], k): json.dumps(v) for k, v in q.items()})
+    return d
+
+
+def giusta(l, p, lung, parole, stile):
+    """La riga parla di questo errore? Parole attese e, se c'è una posizione, entro un metro e mezzo."""
+    if not re.search(parole, l):
+        return False
+    u = 0.1 if stile == "contorni in cm" else 1
+    q = re.findall(r"\((-?\d+\.\d+), (-?\d+\.\d+)\)", l)
+    return p is None or not q or any(math.dist(p, (float(a), float(b))) < (1500 + lung / 2) * u for a, b in q)
+
+
+def prova_insieme(arg):
+    seme, i, cartella = arg
+    r = random.Random(f"insieme-{seme}-{i}")
+    P = pianta(r); R = regole_di(P); P["stile"] = STILI[i % len(STILI)]
+    n = 0
+    for q in ("muri", "porte", "pilastri", "quote", "stanze"):
+        P[q] = [Pezzo(e) for e in P[q]]
+        for e in P[q]:
+            e.uid = n = n + 1
+    f = lambda q: os.path.join(cartella, f"insieme-{i}-{q}")
+    scrivi(P, R, f("prima.dxf")); json.dump(R, open(f("prima.json"), "w"))
+    base, err = controlla(f("prima.dxf"), f("prima.json"), f("prima.dxf"))
+    if base is None:
+        return i, P["stile"], None, err, []
+    messi, toccati, quanti = [], set(), r.randint(2, 6)
+    tipi = SEMPLICI + STRUTTURE
+    for t in r.sample(tipi, len(tipi)):
+        if len(messi) == quanti:
+            break
+        P1, R1 = copy.deepcopy(P), copy.deepcopy(R)
+        a = impronta(P1, R1)
+        try:
+            punto, lung, parole = t(r, P1, R1)
+        except (IndexError, StopIteration, ValueError):
+            continue  # non resta un elemento adatto
+        b = impronta(P1, R1)
+        cambiati = {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+        # Due errori sullo stesso elemento si annullerebbero o diventerebbero uno solo.
+        if cambiati & toccati:
+            continue
+        toccati |= cambiati
+        P, R = P1, R1
+        messi.append((t.__name__, punto and porta(P, *punto), lung, parole))
+    scrivi(P, R, f("dopo.dxf")); json.dump(R, open(f("dopo.json"), "w"))
+    nuove, err = controlla(f("dopo.dxf"), f("dopo.json"), f("prima.dxf"))
+    if nuove is None:
+        return i, P["stile"], None, err, [m[0] for m in messi]
+    nuove = [l for l in nuove if l not in base]
+    esiti = []
+    for nome, punto, lung, parole in messi:
+        buone = [l for l in nuove if giusta(l, punto, lung, parole, P["stile"])]
+        esiti.append((nome, "TROVATO" if any(not l.startswith("NON") for l in buone) else "DA VERIFICARE" if buone else "SFUGGITO"))
+    spaiate = [l for l in nuove if not l.startswith("NON") and not any(giusta(l, *m[1:], P["stile"]) for m in messi)]
+    return i, P["stile"], esiti, spaiate, nuove
+
+
+def insieme(n=100, seme=1):
+    with tempfile.TemporaryDirectory() as c, cf.ProcessPoolExecutor(os.cpu_count()) as ex:
+        ris = list(ex.map(prova_insieme, [(seme, i, c) for i in range(n)]))
+    tutti = [(i, st, *e) for i, st, es, _, _ in ris if es for e in es]
+    conta = collections.Counter(e for *_, e in tutti)
+    print(f"{n} piante, {len(tutti)} errori: trovati {conta['TROVATO']}, da verificare {conta['DA VERIFICARE']}, sfuggiti {conta['SFUGGITO']}, crash {sum(es is None for _, _, es, _, _ in ris)}")
+    print(f"Piante con tutti gli errori trovati: {sum(bool(es) and all(e == 'TROVATO' for _, e in es) for _, _, es, _, _ in ris)} su {n}")
+    print(f"Segnalazioni che non corrispondono a un errore inserito: {sum(len(sp) for _, _, es, sp, _ in ris if es)}")
+    for i, st, es, sp, nuove in ris:
+        if es is None:
+            print("CRASH", i, st, sp, nuove)
+        elif any(e != "TROVATO" for _, e in es):
+            print(i, st, [q for q in es if q[1] != "TROVATO"], "| insieme a", [q[0] for q in es if q[1] == "TROVATO"])
+    return ris
 
 
 def main(n=15, seme=1, uscita=None):
@@ -294,6 +375,9 @@ def main(n=15, seme=1, uscita=None):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if "--insieme" in a:
+        insieme(*[int(x) for x in a if x.isdigit()])
+        sys.exit()
     u = a[a.index("--json") + 1] if "--json" in a else None
     num = [int(x) for i, x in enumerate(a) if x.isdigit() and (not i or a[i - 1] != "--json")]
     main(*(num + [15, 1][len(num):]), u)

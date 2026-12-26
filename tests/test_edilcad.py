@@ -305,7 +305,7 @@ Resistenza superficiale esterna                              0.040
         self.assertIn("FERMARSI", o)
         self.assertIn("misurati 140.0 mm, previsti 120", o)
         self.assertRegex(o, r"AVVISO +Servizio pubblico: spazio di fianco al WC, dal suo asse 93 cm, minimo 100 cm")
-        self.assertIn("Totale: 31 OK, 2 ERRORE, 4 AVVISO, 11 NON VERIFICATO", o)
+        self.assertIn("Totale: 31 OK, 2 ERRORE, 4 AVVISO, 12 NON VERIFICATO", o)
         q = lancia("quantita.py", f("progetto.dxf"), f("regole.json"), "--prima", f("stato-di-fatto.dxf")).stdout
         # Isolante disegnato 14 cm invece di 12: i metri quadri sono quelli della parete, 13,17.
         self.assertRegex(q, r"EPS con grafite +140 +4,70 +13,17")
@@ -520,6 +520,38 @@ Resistenza superficiale esterna                              0.040
         self.assertIn("FERMARSI: D 'Muro vecchio' è da demolire", o)
         self.assertRegex(o, r"ERRORE +alloggio per 2 persone: 24.0 m2 nelle stanze disegnate, minimo 28 m2")
         self.assertRegex(o, r"AVVISO +A: tetto inclinato, altezza media 3.00 m, punto più basso 2.00 m, minimo 2.40 m")
+
+    def test_margini_e_altezze_finite(self):
+        # Corridoio 1 x 3 m, tetto da 2,60 a 1,85 m: media 2,225. Con 1 cm in meno resta sopra 2,20; con 3 cm no.
+        d = ezdxf.new(units=4)
+        m = d.modelspace()
+        m.add_lwpolyline([(0, 0), (1000, 0), (1000, 3000), (0, 3000)], close=True, dxfattribs={"layer": "LOC"})
+        m.add_text("C", dxfattribs={"layer": "LOC"}).set_placement((300, 300))
+        m.add_lwpolyline([(5000, 0), (8000, 0), (8000, 3030), (5000, 3030)], close=True, dxfattribs={"layer": "LOC"})
+        m.add_text("S", dxfattribs={"layer": "LOC"}).set_placement((6000, 1000))
+        d.saveas(self.f("marg.dxf"))
+        n = {"ente": "Prova", "oggetto": "sottotetto_altezza_media_servizi", "locale": "sottotetto", "minimo": 2200, "articolo": "art. 1", "url": "https://esempio.it", "letto_il": "2026-12-26"}
+        loc = lambda: {"layer": "LOC", "elenco": [
+            {"nome": "C", "tipo": "corridoio", "sottotetto": True, "piani_falda": [{"alta": {"punto": [500, 3000], "h_mm": 2600}, "bassa": {"punto": [500, 0], "h_mm": 1850}}]},
+            {"nome": "S", "tipo": "camera singola", "altezza_mm": 2710}]}
+        def giro(**altro):
+            return lancia("controlla_dxf.py", self.f("marg.dxf"), self.regole("marg.json", norme_locali=[n], locali=loc(), **altro)).stdout
+        o = giro()
+        self.assertRegex(o, r"AVVISO +C: altezza media .* 2.2\d m, minimo 2.20 m. Margine minimo: basta perdere 2\.\d cm")
+        self.assertRegex(o, r"AVVISO +S: altezza dichiarata 2.71 m, minimo 2.70 m. Passa per soli 1.0 cm")
+        self.assertRegex(o, r"AVVISO +S: 9.09 m2, minimo 9 m2 per camera singola. Margine sotto il 2%")
+        self.assertRegex(o, r"NON VERIFICATO +non è indicato se le altezze sono finite o al grezzo.*: S\.")
+        o = giro(altezze={"stato": "grezze", "da_togliere_mm": 30, "fonte": "x"})
+        self.assertRegex(o, r"ERRORE +C: altezza media")
+        self.assertRegex(o, r"ERRORE +S: altezza dichiarata 2.68 m")
+        self.assertRegex(o, r"OK +altezze finite, tolti 3 cm")
+
+    def test_isolante_riconosciuto_anche_con_lambda_sbagliato(self):
+        self.assertTrue(controlla_dxf.isolante({"nome": "Isolante", "lambda": 0.2}))
+        self.assertFalse(controlla_dxf.isolante({"nome": "Blocco isolante", "lambda": 0.12}))
+        self.assertFalse(controlla_dxf.isolante({"nome": "Laterizio", "lambda": 0.5}))
+        r = self.regole("lam.json", pacchetti=[{"codice": "P", "tipo": "parete", "portante": False, "strati": [{"nome": "Lana di roccia", "spessore_mm": 100, "lambda": 0.35, "fonte": "x"}]}])
+        self.assertIn("alto per un isolante", lancia("controlla_dxf.py", "--solo-regole", r).stdout)
 
     def test_giunte_tra_pezzi_non_sono_spessori(self):
         # Un tramezzo a T fatto di tre pezzi: i lati di contatto non sono facce.

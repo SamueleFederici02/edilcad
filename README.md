@@ -11,6 +11,7 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 ## Cosa fa
 
 - **Controlla gli spessori** di muri, tramezzi e isolanti misurandoli sul DXF e confrontandoli con il capitolato.
+- **Avvisa quando si passa per poco:** un'altezza con 1 cm di margine non è uguale a una con 15.
 - **Controlla che il disegno stia insieme:** isolante che manca, muri staccati, doppi o storti, finestre diverse da quelle dichiarate.
 - **Cita la fonte di ogni errore:** legge e articolo, regola locale o voce di capitolato.
 - **Ferma le modifiche alle strutture:** confronta il disegno prima e dopo e segnala muri portanti e pilastri tolti o ridotti.
@@ -84,15 +85,19 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 | Errori trovati | 246 su 300 | 1000 su 1000 |
 | Piante corrette senza falsi allarmi | 24 su 24 | 80 su 80 |
 
-**Va letto con prudenza.** Le piante sono inventate e regolari, c'è un solo errore alla volta, e i controlli che mancavano sono stati aggiunti dopo aver visto quali errori sfuggivano. Su disegni veri, con layer confusi o errori di altro tipo, il risultato sarà peggiore. Il numero dice che i controlli esistenti funzionano, non che trovano ogni errore.
+Con **2-6 errori diversi nella stessa pianta** (`--insieme`) la prima esecuzione ne ha trovati 386 su 394: un dato sbagliato poteva spegnere un altro controllo. Dopo la correzione, 1589 su 1590 in 400 piante. L'unico mancante non era un errore: la finestra ridotta bastava per la stanza, ridotta anche lei.
+
+**Va letto con prudenza.** Le piante sono inventate e regolari, e i controlli che mancavano sono stati aggiunti dopo aver visto quali errori sfuggivano. Su disegni veri, con layer confusi o errori di altro tipo, il risultato sarà peggiore. Il numero dice che i controlli esistenti funzionano, non che trovano ogni errore.
 
 ```sh
 python tests/errori_nascosti.py 40 31415
+python tests/errori_nascosti.py --insieme 150 2
 ```
 
 Altre prove, con gli stessi limiti:
 
 - **Ricalco con muri inclinati** (`tests/muri_obliqui.py`): 80 piante inventate, rovinate come vecchie scansioni. Muri pieni: 520 su 524 ritrovati, 4 proposte sbagliate. Muri a due linee: 486 su 524, 2 sbagliate; quasi tutti i mancanti sono tramezzi larghi 8 pixel.
+- **Una scansione vera del 1975-76**, a mano, piegata e a bassa risoluzione, con un'ala inclinata: angolo trovato da solo, coperto tra il 65% e il 77% dei muri esterni e delle scale, con diversi falsi. Serve come base, non come ricalco finito.
 - **Relazioni Legge 10 vere:** 8 relazioni pubbliche con stratigrafie, di quattro programmi. Tutte le schede lette; una sola, di pagina incompleta, segnalata come "non verificata".
 - **Un appartamento intero** da un progetto pubblico veneto (documenti non ripubblicabili). Il ricalco copre il 95% dei muri della tavola originale e i m² coincidono con quelli scritti. La prima esecuzione ha dato 5 errori, di cui 4 falsi: ora corretti. Il confronto tra i documenti ha trovato, tra l'altro, un muro da 15 cm computato 1,5 cm e tre misure dell'abaco diverse dalla pianta.
 

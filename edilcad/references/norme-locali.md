@@ -52,6 +52,19 @@ Quando il limite li comprende (`comprende_ponti_termici`), aggiungere al pacchet
 - **psi** (W/mK, riferito alle dimensioni usate per l'area) viene da relazione termica, calcolo agli elementi finiti o abaco dichiarato. Non inventarlo e non prenderlo da un altro nodo: senza `psi` o `fonte` il calcolo non viene fatto.
 - `ponti_termici_completi: true` solo se il termotecnico conferma l'elenco. Altrimenti l'esito favorevole resta `NON VERIFICATO`.
 
+## Recupero dei sottotetti: non bastano altezza e luce
+
+Lo script controlla altezza media e finestre. Il resto va letto nella legge regionale e nel regolamento comunale, poi confrontato con la pratica, voce per voce:
+
+- zona o tipologia esclusa, destinazione dell'edificio, data di accatastamento richiesta;
+- colmo, gronda e pendenze: si possono cambiare?
+- **solaio:** da deposito ad abitazione cambiano i carichi. Cercare la verifica del tecnico;
+- opere strutturali e pratica sismica;
+- **parcheggi pertinenziali** o loro monetizzazione: nella SCIA cercare il quadro delle dotazioni, spesso lasciato vuoto;
+- contributo di costruzione, requisiti energetici.
+
+Una casella vuota nella pratica non è una violazione: può esserci un altro documento. Scriverla come domanda per il tecnico.
+
 ## Altezza media dei sottotetti
 
 Indicare le falde del locale: `"falde": [{"altezza_min_mm": 1200, "altezza_max_mm": 3200, "larghezza_mm": 4000, "lunghezza_mm": 5000}]`. Lo script calcola la media sulla sola parte oltre 1,80 m, come nella legge dell'Emilia-Romagna: per altre Regioni controllare che il criterio sia lo stesso, altrimenti usare `altezza_media_mm`. Abbaini, travi e falde a pendenza variabile vanno calcolati a parte. Altezze misurate dal pavimento finito all'intradosso finito.

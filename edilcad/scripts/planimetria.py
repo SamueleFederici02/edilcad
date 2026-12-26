@@ -94,13 +94,13 @@ def prepara(o):
     print(f"Raddrizzata di {a:.2f} gradi. Immagine {img.shape[1]} x {img.shape[0]} px" + (f", {dpi} dpi" if dpi else ", dpi sconosciuti: servono misure note"))
 
 
-def doppie(m, smin, smax, lmin):
+def doppie(m, smin, smax, lmin, chiudi=5):
     """Muri a due linee, orizzontali e verticali: due tratti sottili paralleli con vuoto in mezzo."""
     fuori = []
     for oriz in (True, False):
         g = m if oriz else m.T
         # Chiude le interruzioni solo lungo la linea, per non fondere le due facce dei muri sottili.
-        h = cv2.morphologyEx(cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((1, 5), np.uint8)), cv2.MORPH_OPEN, np.ones((1, lmin), np.uint8))
+        h = cv2.morphologyEx(cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((1, chiudi), np.uint8)), cv2.MORPH_OPEN, np.ones((1, lmin), np.uint8))
         n, _, st, cen = cv2.connectedComponentsWithStats(h)
         # Conta lo spessore medio del tratto: una scritta o una macchia attaccata in un punto non lo cancella.
         tr = [(int(s[0]), round(c[1] - s[4] / s[2] / 2 + .5), int(s[2]), max(1, round(s[4] / s[2]))) for s, c in zip(st[1:], cen[1:]) if s[3] <= 14 and s[4] / s[2] <= 7]
@@ -286,6 +286,11 @@ def sagoma(forma, w, piu=0):
     return f > 0
 
 
+def tratto(o):
+    """Interruzione massima dentro una linea. Nei fogli a mano il tratto è spezzato: chiuderlo di più trova più muri, ma ne inventa anche."""
+    return max(5, o.lunghezza_min // 4) if o.a_mano else 5
+
+
 def obliqui(img, m, dritti, o):
     """Muri inclinati: per ogni direzione trovata si ruota il foglio e si cerca come per quelli dritti.
     Restituisce i muri inclinati, quelli dritti rimasti e le aperture nei muri inclinati."""
@@ -299,7 +304,7 @@ def obliqui(img, m, dritti, o):
         g = scuro(giro, soglia)
         cand = [{k: v for k, v in w.items() if k != "_m"} for w in pieni_dritti(g, o.spessore_min, o.lunghezza_min) if w["pieno"] >= 0.6 and lung(w) >= 2.5 * w["spessore_px"]]
         if o.doppia_linea:
-            cand += [dict(w, doppia=True) for w in doppie(g, *o.doppia_linea, o.lunghezza_min)]
+            cand += [dict(w, doppia=True) for w in doppie(g, *o.doppia_linea, o.lunghezza_min, tratto(o))]
         P = lambda q: [float(v) for v in R @ (q[0], q[1], 1)]
         for w in cand:
             trovati.append({**w, "da": P(w["da"]), "a": P(w["a"]), "gradi": round(gradi, 2), "_giro": (w, gradi)})
@@ -344,7 +349,7 @@ def rileva(o):
         zm[z[1]:z[3], z[0]:z[2]] = m[z[1]:z[3], z[0]:z[2]]
         zi[z[1]:z[3], z[0]:z[2]] = img[z[1]:z[3], z[0]:z[2]]
     if o.doppia_linea:
-        doppi = doppie(zm, *o.doppia_linea, o.lunghezza_min)
+        doppi = doppie(zm, *o.doppia_linea, o.lunghezza_min, tratto(o))
     inclinati, ap_incl = [], []
     if not o.solo_dritti:
         inclinati, dritti, ap_incl = obliqui(zi, zm, muri + doppi, o)
@@ -611,6 +616,7 @@ def main():
     x.add_argument("--zona", type=int, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="solo il riquadro della pianta, senza cornice e testi")
     x.add_argument("--doppia-linea", type=int, nargs=2, metavar=("MIN", "MAX"), help="cerca muri a due linee con spessore esterno tra MIN e MAX pixel")
     x.add_argument("--aperture", type=int, nargs=2, metavar=("MIN", "MAX"), help="cerca porte e finestre larghe tra MIN e MAX pixel")
+    x.add_argument("--a-mano", action="store_true", help="foglio disegnato a mano o sbiadito: unisce i tratti spezzati, ma propone anche più falsi muri")
     x.add_argument("--solo-dritti", action="store_true", help="non cerca muri inclinati")
     x.add_argument("--spessore-min", type=int, default=5); x.add_argument("--lunghezza-min", type=int, default=25); x.set_defaults(f=rileva)
     x = s.add_parser("disegna"); x.add_argument("piano"); x.add_argument("uscita"); x.set_defaults(f=disegna)

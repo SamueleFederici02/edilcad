@@ -67,6 +67,11 @@ python3 scripts/planimetria.py verifica pagina.png piano.json pianta.dxf sovrapp
 
 ## Fogli vecchi disegnati a mano
 
+Prova su un progetto del 1975-76, foglio grande scansionato a circa 70 dpi, con un'ala inclinata di 15°: `rileva` ha trovato da solo l'angolo e tra il 65% e il 77% dei muri esterni e delle scale, ma anche gradini, quote e scritte. Pochi tramezzi interni. È una base da correggere, non un ricalco finito.
+
+- `--a-mano` unisce i tratti spezzati: trova qualche muro in più e propone più falsi. Usarlo solo su fogli a mano o sbiaditi.
+- Se l'immagine è piccola, ingrandirla 2-3 volte prima di `rileva` e ritagliare una pianta alla volta.
+
 Prova reale del 26/12/2026 su una tavola degli anni '70, scansione A4 a 200 dpi, ricalcata senza guardare il rilievo:
 
 - `rileva` trova i muri pieni, ma **quasi nessuna porta o finestra**: disegnarle a mano dall'immagine ingrandita.

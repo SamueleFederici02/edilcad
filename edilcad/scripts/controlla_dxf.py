@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Confronta un DXF con le regole di capitolato. Uscita: 0 ok, 1 problemi o parti non verificate, 2 uso errato."""
-import argparse, json, math, os, re, sys
+import argparse, copy, json, math, os, re, sys
 from collections import Counter
 
 MM = {1: 25.4, 2: 304.8, 4: 1.0, 5: 10.0, 6: 1000.0}
@@ -133,6 +133,8 @@ def controlla_pacchetti(regole):
                 dico("NON VERIFICATO", f"{cod}: manca lo spessore di '{s['nome']}'")
             if not s.get("fonte"):
                 dico("AVVISO", f"{cod}: '{s['nome']}' senza fonte")
+            if s.get("lambda") and s["lambda"] > 0.065 and nome_isolante(s.get("nome", "")):
+                dico("AVVISO", f"{cod}: '{s['nome']}' ha lambda {s['lambda']:g}, alto per un isolante. Controllare il valore", tipo=CAPITOLATO, rif=s.get("fonte") or cod)
         tot = p.get("spessore_totale_mm")
         if tot is not None and None not in spess:
             diff = abs(sum(spess) - tot)
@@ -261,9 +263,14 @@ def isolante(s):
     """Vero se lo strato è un isolante: dichiarato, per conducibilità o per nome."""
     if isinstance(s.get("isolante"), bool):
         return s["isolante"]
-    if s.get("lambda"):
-        return s["lambda"] <= 0.065
-    return bool(re.search(r"isol|sughero|\beps\b|\bxps\b|polisti|poliuret|stifer|stiffer|lana|fibra di legno|aerogel", s.get("nome", ""), re.I))
+    if s.get("lambda") and s["lambda"] <= 0.065:
+        return True
+    # Un lambda sbagliato non deve far sparire l'isolante dagli altri controlli; un blocco "isolante" invece è muratura.
+    return nome_isolante(s.get("nome", ""))
+
+
+def nome_isolante(nome):
+    return bool(re.search(r"isol|sughero|\beps\b|\bxps\b|polisti|poliuret|stifer|stiffer|lana|fibra di legno|aerogel", nome, re.I)) and not re.search(r"blocc|matton|laterizi|forat|intonac|malta|calcestruzz|cemento cellul|barriera", nome, re.I)
 
 
 def misura_segmenti(segs, k):
@@ -468,8 +475,8 @@ def controlla_locali(doc, regole, k):
         muri = unary_union([g for v in ingombri(doc, k, lambda n: n in nomi).values() for g, _ in v]).buffer(0)
     except ImportError:
         dico("NON VERIFICATO", "manca shapely: non controllato se i muri attraversano i locali", tipo=DISEGNO)
-    aree_ok = []
-    for loc in conf["elenco"]:
+    aree_ok, deboli, stanze = [], [], prepara_altezze(regole)
+    for loc in stanze:
         nome, tipo = loc["nome"], loc["tipo"]
         if loc.get("punto"):
             # Contorni senza nome dentro: basta un punto interno, in unità del disegno.
@@ -490,9 +497,11 @@ def controlla_locali(doc, regole, k):
             if dentro_m2 > 0.02:
                 dico("ERRORE", f"{nome}: un muro occupa {dentro_m2:.2f} m2 dentro il contorno del locale. Aggiornare i contorni: superficie e rapporti sono sbagliati", c, rag, DISEGNO, "Coerenza tra muri e locali")
         if smin:
-            dico("OK" if area >= smin else "ERRORE", f"{nome}: {area:.2f} m2, minimo {smin} m2 per {tipo}", c, rag, LEGGE, DM75.format("2"))
+            liv, coda = con_margine_sup(area, smin)
+            dico(liv, f"{nome}: {area:.2f} m2, minimo {smin} m2 per {tipo}{coda}", c, rag, LEGGE, DM75.format("2"))
         for m, r in locali_norme(regole, "superficie", tipo):
-            dico("OK" if area >= m else "ERRORE", f"{nome}: {area:.2f} m2, minimo locale {m:g} m2", c, rag, LEGGE, r)
+            liv, coda = con_margine_sup(area, m)
+            dico(liv, f"{nome}: {area:.2f} m2, minimo locale {m:g} m2{coda}", c, rag, LEGGE, r)
         lato = lato_corto(v) * k
         for m, r in locali_norme(regole, "lato_minimo", tipo):
             dico("OK" if lato >= m - 1 else "ERRORE", f"{nome}: lato minore {lato/1000:.2f} m, minimo locale {m/1000:.2f} m", c, rag, LEGGE, r)
@@ -502,13 +511,15 @@ def controlla_locali(doc, regole, k):
         if h is None and loc.get("piani_falda"):
             altezza_tetto(loc, v, k, hmin, [(hmin, DM75.format("1"))] + locali_norme(regole, "altezza", tipo), c, rag)
         for m, r in locali_norme(regole, "altezza", tipo) if h is not None else []:
-            dico("OK" if h >= m else "ERRORE", f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo locale {m/1000:.2f} m", c, rag, LEGGE, r)
+            liv, coda = con_margine(h, m, nome, deboli=deboli)
+            dico(liv, f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo locale {m/1000:.2f} m{coda}", c, rag, LEGGE, r)
         if h is None and loc.get("piani_falda"):
             pass
         elif h is None:
             dico("NON VERIFICATO", f"{nome}: altezza non indicata", tipo=LEGGE, rif=DM75.format("1"))
         else:
-            dico("OK" if h >= hmin else "ERRORE", f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo {hmin/1000:.2f} m", c, rag, LEGGE, DM75.format("1"))
+            liv, coda = con_margine(h, hmin, nome, deboli=deboli)
+            dico(liv, f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo {hmin/1000:.2f} m{coda}", c, rag, LEGGE, DM75.format("1"))
         if fin:
             aeroilluminante(loc, area, regole.get("aeroilluminante", {}), c, rag, {o: locali_norme(regole, o, tipo) for o in ("aerante", "illuminante")})
         elif tipo == "bagno":
@@ -520,6 +531,7 @@ def controlla_locali(doc, regole, k):
             else:
                 dico("NON VERIFICATO", f"{nome}: indicare una finestra o l'aspirazione meccanica", c, rag, LEGGE, DM75.format("7"))
     controlla_abitanti(regole, aree_ok)
+    stato_altezze(regole, deboli)
 
 
 def altezza_tetto(loc, v, k, hmin, minimi, c, rag):
@@ -599,7 +611,76 @@ def bagno_locale(loc, area, regole, c, rag):
             dico("OK" if ric >= m else "ERRORE", f"{nome}: aspirazione {ric:g} ricambi l'ora, minimo locale {m:g}", c, rag, LEGGE, r)
 
 
-def media_piani(piani, contorno, k):
+MARGINE_MM, MARGINE_SUP = 30, 0.02
+
+
+def prepara_altezze(regole):
+    """Toglie dalle altezze gli strati ancora da posare. `altezze`: {"stato": "finite" o "grezze", "da_togliere_mm": n, "fonte": ...};
+    una stanza può avere il suo "da_togliere_mm". Restituisce le stanze da controllare, senza toccare le regole."""
+    elenco = copy.deepcopy(regole["locali"]["elenco"])
+    a = regole.get("altezze") or {}
+    for loc in elenco:
+        d = loc.get("da_togliere_mm", a.get("da_togliere_mm")) or 0
+        for n in ("altezza_mm", "altezza_media_mm"):
+            if loc.get(n) is not None:
+                loc[n] -= d
+        for f in loc.get("piani_falda") or []:
+            for q in ("alta", "bassa"):
+                if isinstance(f.get(q), dict) and f[q].get("h_mm") is not None:
+                    f[q]["h_mm"] -= d
+        for f in loc.get("falde") or []:
+            for n in ("altezza_min_mm", "altezza_max_mm"):
+                if f.get(n) is not None:
+                    f[n] -= d
+    return elenco
+
+
+def stato_altezze(regole, deboli):
+    """Una sola riga su che cosa rappresentano le altezze scritte."""
+    a = regole.get("altezze") or {}
+    d, fonte = a.get("da_togliere_mm") or 0, a.get("fonte") or "Indicare la fonte delle altezze"
+    if a.get("stato") == "finite" or d:
+        dico("OK", "altezze finite" + (f", tolti {d / 10:g} cm di strati ancora da posare" if d else ""), rif=fonte)
+    else:
+        coda = " Meno di 3 cm di margine: " + ", ".join(deboli) + "." if deboli else ""
+        dico("NON VERIFICATO", ("altezze al grezzo: indicare quanti centimetri tolgono soffitto, isolante e pavimento." if a.get("stato") == "grezze"
+             else "non è indicato se le altezze sono finite o al grezzo, prima di isolante, cartongesso e pavimento.") + coda, rif="Altezze da confermare")
+
+
+def con_margine(valore, minimo, nome=None, deboli=None):
+    """Livello e coda per un'altezza in mm. Un valore uguale al minimo è normale (2,70 m) se l'altezza è quella finita."""
+    if valore < minimo:
+        return "ERRORE", ""
+    m = valore - minimo
+    if m < MARGINE_MM:
+        if deboli is not None and nome not in deboli:
+            deboli.append(nome)
+        if m >= 0.5:
+            return "AVVISO", f". Passa per soli {m / 10:.1f} cm: misurare sul posto prima di chiudere il soffitto"
+    return "OK", ""
+
+
+def con_margine_sup(valore, minimo):
+    """Come sopra per superfici e finestre: sotto il 2% bastano l'intonaco o un telaio più grosso."""
+    if valore < minimo:
+        return "ERRORE", ""
+    if valore < minimo * (1 + MARGINE_SUP):
+        return "AVVISO", ". Margine sotto il 2%: intonaco, rivestimenti o telaio possono bastare a non rientrare"
+    return "OK", ""
+
+
+def perdita_ammessa(loc, minimo, contorno, k):
+    """Quanti mm di altezza si possono perdere prima che la media sulle falde scenda sotto il minimo (al massimo 300)."""
+    giu, su = 0, 300
+    if media_piani(loc["piani_falda"], contorno, k, su)[0] >= minimo:
+        return su
+    while su - giu > 1:
+        q = (giu + su) / 2
+        giu, su = (q, su) if media_piani(loc["piani_falda"], contorno, k, q)[0] >= minimo else (giu, q)
+    return giu
+
+
+def media_piani(piani, contorno, k, meno=0):
     """Media sul contorno reale quando più falde si incontrano: in ogni punto vale la falda più bassa.
     Ogni piano: "alta" e "bassa" con {"punto": [x, y], "h_mm": ...}, uno di fronte all'altro lungo la pendenza."""
     import numpy as np
@@ -621,6 +702,7 @@ def media_piani(piani, contorno, k):
             h = z if h is None else np.minimum(h, z)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None, ""
+    h = h - meno
     h = h[h >= 1800]
     return (float(h.mean()) if len(h) else 0), "calcolata sulle falde oltre 1,80 m"
 
@@ -665,7 +747,12 @@ def sottotetto(loc, area, tipo, regole, c, rag, contorno=None, k=1.0):
         if h is None:
             dico("NON VERIFICATO", f"{nome}: indicare le falde (altezza minima, massima e larghezza) o altezza_media_mm", c, rag, LEGGE, r)
         else:
-            dico("OK" if h >= m else "ERRORE", f"{nome}: altezza media {come} {h/1000:.2f} m, minimo {m/1000:.2f} m", c, rag, LEGGE, r)
+            liv, coda = con_margine(h, m)
+            if h >= m and loc.get("piani_falda"):
+                # La media scende meno dell'altezza: conta quanti centimetri si possono perdere davvero.
+                q = perdita_ammessa(loc, m, contorno, k)
+                liv, coda = ("AVVISO", f". Margine minimo: basta perdere {q / 10:.1f} cm tra soffitto e pavimento per non rientrare. Misurare sul posto prima di chiudere") if q < MARGINE_MM else ("OK", "")
+            dico(liv, f"{nome}: altezza media {come} {h/1000:.2f} m, minimo {m/1000:.2f} m{coda}", c, rag, LEGGE, r)
     if tipo in LOCALI and LOCALI[tipo][2]:
         a = apribile(loc)
         falda = locali_norme(regole, "sottotetto_aeroilluminante", "sottotetto") if loc.get("finestre_in_falda") else []
@@ -673,7 +760,8 @@ def sottotetto(loc, area, tipo, regole, c, rag, contorno=None, k=1.0):
             if a is None:
                 dico("NON VERIFICATO", f"{nome}: finestre non indicate", c, rag, LEGGE, r)
             else:
-                dico("OK" if a >= area * m else "ERRORE", f"{nome}: apertura {a:.2f} m2, minimo 1/{1/m:g} = {area*m:.2f} m2", c, rag, LEGGE, r)
+                liv, coda = con_margine_sup(a, area * m)
+                dico(liv, f"{nome}: apertura {a:.2f} m2, minimo 1/{1/m:g} = {area*m:.2f} m2{coda}", c, rag, LEGGE, r)
     elif tipo == "bagno":
         bagno_locale(loc, area, regole, c, rag)
     return True
@@ -711,8 +799,9 @@ def aeroilluminante(loc, area, conf, c, rag, norme):
 
     def esito(cosa, valore, minimo, fonte, livello="ERRORE", tipo=LEGGE):
         rapp = f"1/{area/valore:.1f}" if valore else "0"
-        dico("OK" if valore >= area * minimo - 1e-9 else livello,
-             f"{nome}: {cosa} {rapp} ({valore:.2f} m2 su {area:.2f}), minimo 1/{1/minimo:g} = {area*minimo:.2f} m2", c, rag, tipo, fonte)
+        liv, coda = con_margine_sup(valore + 1e-9, area * minimo)
+        dico(livello if liv == "ERRORE" else liv,
+             f"{nome}: {cosa} {rapp} ({valore:.2f} m2 su {area:.2f}), minimo 1/{1/minimo:g} = {area*minimo:.2f} m2{coda}", c, rag, tipo, fonte)
 
     esito("superficie finestrata apribile", aria, 1 / 8, rif)
     for m, r in norme["aerante"]:
