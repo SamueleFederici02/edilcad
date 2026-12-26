@@ -928,7 +928,8 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
         dico("ERRORE", "FERMARSI: oltre il 70% delle strutture non si ritrova. O è una demolizione estesa, o il disegno è stato spostato, ruotato o ha altri layer: riallinearlo e ripetere", tipo=STRUTTURA, rif=RIF_STRUTTURA)
         return
 
-    def segnala(zona, livello, frase):
+    def segnala(zona, livello, frase, insieme=None):
+        gruppo = []
         # Toglie le scaglie sottili dovute ad arrotondamenti.
         zona = zona.buffer(-4, join_style=2).buffer(4, join_style=2)
         for g in getattr(zona, "geoms", [zona]):
@@ -941,8 +942,16 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
             lati = sorted(math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) for i in (0, 1))
             c = g.representative_point()
             rimossi.append([(u / k1, v / k1) for u, v in g.exterior.coords])
+            if insieme:
+                gruppo.append((g.length / 2000, c))
+                continue
             dico(livello, f"{frase}: circa {lati[1]/1000:.2f} x {lati[0]/1000:.2f} m, vicino a ({c.x/k1:.3f}, {c.y/k1:.3f})",
                  (c.x / k1, c.y / k1), 250 / k1, STRUTTURA, RIF_STRUTTURA)
+        if gruppo:
+            # Tanti pezzetti dello stesso tipo: una voce sola, sul tratto più lungo. In rosso restano tutti.
+            c = max(gruppo, key=lambda q: q[0])[1]
+            n = f"{len(gruppo)} tratti, circa {sum(q[0] for q in gruppo):.1f} m in tutto" if len(gruppo) > 1 else f"1 tratto, circa {gruppo[0][0]:.1f} m"
+            dico(livello, f"{frase} ({n}), il più lungo vicino a ({c.x/k1:.3f}, {c.y/k1:.3f}){insieme[0]}", (c.x / k1, c.y / k1), 250 / k1, STRUTTURA, insieme[1])
 
     n0 = len(esiti)
     manca = a_port.difference(b_port.buffer(5, join_style=2))
@@ -952,7 +961,13 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
     tolti = lambda l: unary_union(l).buffer(0).difference(b_tutto.buffer(5, join_style=2)).difference(a_port)
     spessi = tolti([g for g, d in altri if d >= 149.5])
     segnala(spessi, "AVVISO", "FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante")
-    segnala(tolti([g for g, d in altri if d < 149.5]).difference(spessi), "NON VERIFICATO", "parete sottile rimossa o ridotta, il tecnico confermi che non sia portante")
+    sottili = tolti([g for g, d in altri if d < 149.5]).difference(spessi)
+    fonte = (regole.get("pareti_non_portanti") or {}).get("fonte")
+    if fonte:
+        # Vale solo per le pareti sottili e solo con il documento del tecnico: i muri spessi restano segnalati.
+        segnala(sottili, "OK", "pareti sottili rimosse, dichiarate non portanti dal tecnico", (". Dichiarazione riportata, non verificata: se in cantiere emerge altro, fermarsi", fonte))
+    else:
+        segnala(sottili, "NON VERIFICATO", "pareti sottili rimosse o ridotte, il tecnico confermi che non siano portanti", ("", RIF_STRUTTURA))
     if len(esiti) == n0 and not a_port.is_empty:
         dico("OK", "confronto: nessuna rimozione rilevata tra gli elementi riconosciuti", tipo=STRUTTURA, rif="Confronto prima/dopo")
     print("Layer trattati come portanti: " + (", ".join(sorted(portanti & set(a))) or "nessuno"))

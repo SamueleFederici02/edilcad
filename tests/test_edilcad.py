@@ -127,6 +127,24 @@ class Prove(unittest.TestCase):
         f = self.pianta_cm("due.dxf", [0, 5000])
         self.assertNotIn("FERMARSI", lancia("controlla_dxf.py", f, r, *zone).stdout)
 
+    def test_pareti_sottili_raggruppate_e_dichiarate(self):
+        def disegno(nome, sottili, grosso):
+            d = ezdxf.new(units=4)
+            d.layers.add("muri")
+            rett = [(0, 0, 6000, 300)] + ([(x, 300, x + 100, 3000) for x in (1000, 2000, 3000)] if sottili else []) + ([(5000, 300, 5300, 3000)] if grosso else [])
+            for x0, y0, x1, y1 in rett:
+                d.modelspace().add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "muri"})
+            d.saveas(self.f(nome))
+        disegno("a.dxf", True, True)
+        disegno("b.dxf", False, False)
+        o = lancia("controlla_dxf.py", self.f("b.dxf"), self.regole("s.json"), "--confronta", self.f("a.dxf")).stdout
+        self.assertEqual(o.count("pareti sottili"), 1, o)
+        self.assertIn("3 tratti", o)
+        r = self.regole("s.json", pareti_non_portanti={"fonte": "asseverazione di prova"})
+        o = lancia("controlla_dxf.py", self.f("b.dxf"), r, "--confronta", self.f("a.dxf")).stdout
+        self.assertIn("asseverazione di prova", o)
+        self.assertIn("FERMARSI: muro da almeno 150 mm", o)
+
     def test_isolanti_come_riempimento_divisi_per_colore(self):
         d = ezdxf.new(units=4)
         d.layers.add("isolanti")

@@ -9,6 +9,17 @@ I file veri sono diversi dagli esempi. Quanto segue nasce da una prova del 26/12
 3. **Più piante nello stesso disegno.** Cercare i titoli (PIANTA, STATO DI FATTO, PROGETTO, SEZIONE), guardare l'immagine della zona e limitare il controllo: `--zona X0 Y0 X1 Y1`, in unità del disegno. Vale anche per `quantita.py`.
 4. **Quale versione?** Negli archivi convivono varianti superate. Chiedere qual è quella depositata o in cantiere, e scriverlo nel report.
 
+## Dati di progetto: prima nei documenti, poi all'utente
+
+Prima di chiedere o di lasciare "non indicato", cercare in ciò che è già disponibile:
+
+- **Comune:** cartiglio della tavola.
+- **Tipo di intervento e titolo:** relazione tecnica asseverata. I moduli elencano tutte le opzioni: guardare l'immagine e leggere solo le **caselle spuntate**, il testo estratto non basta.
+- **Rilevanza strutturale:** asseverazione sismica. Se il tecnico dichiara che le pareti toccate non sono portanti, scrivere nelle regole `"pareti_non_portanti": {"fonte": "documento, punto, data"}`. Vale solo per le pareti sottili e solo con un documento del tecnico, mai sulla parola dell'utente o per lo spessore. I muri da 150 mm in su restano segnalati.
+- **Stanze:** nomi e contorni nel DWG.
+
+Leggere solo le parti che servono: questi moduli contengono dati personali da non riportare.
+
 ## Prima e dopo nello stesso file
 
 ```sh
