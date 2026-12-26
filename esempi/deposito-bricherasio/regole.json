@@ -213,7 +213,15 @@
     "tipo": "bagno",
     "altezza_mm": 2700,
     "finestre": [],
-    "ventilazione_meccanica": true
+    "ventilazione_meccanica": true,
+    "accessibile": {
+     "asse_wc_parete_mm": 880,
+     "accostamento_wc_mm": 930,
+     "bordo_wc_mm": 520,
+     "fronte_lavabo_mm": 1370,
+     "da_simbolo": true,
+     "fonte": "tavola 3/b, simboli dei sanitari"
+    }
    },
    {
     "nome": "Magazzino",
@@ -247,6 +255,61 @@
    "larghezza_mm": 950,
    "altezza_mm": 2100,
    "quantita": 1
+  }
+ ],
+ "fonte_confronto": "il computo del progetto",
+ "confronto_quantita": [
+  {
+   "voce": "Isolante della parete nuova",
+   "righe": [
+    [
+     "M6",
+     "EPS con grafite"
+    ]
+   ],
+   "unita": "m2",
+   "valore": 15.4,
+   "nota": "Computo: altezza 2,80 m invece di 2,70 e porta non tolta"
+  },
+  {
+   "voce": "Pareti in forati",
+   "righe": [
+    [
+     "M6",
+     "Blocco forato"
+    ],
+    [
+     "T1",
+     "Tramezzo in forati"
+    ]
+   ],
+   "unita": "m2",
+   "valore": 32.1,
+   "nota": "Computo: altezza 3,00 m, porte non tolte, tramezzi da 2,60 m invece di 2,39"
+  },
+  {
+   "voce": "Muro in Poroton",
+   "righe": [
+    [
+     "P25",
+     "Poroton"
+    ]
+   ],
+   "unita": "m2",
+   "valore": 15.4,
+   "nota": "Computo: altezza 2,80 m invece di 3,08"
+  },
+  {
+   "voce": "Taglio del muro portante",
+   "righe": [
+    [
+     "ESIST-MURO",
+     "Demolizione muratura"
+    ]
+   ],
+   "unita": "m3",
+   "valore": 2.16,
+   "nota": "Computo: foro da 1,50 x 2,40 m. Dal disegno solo il passaggio della porta"
   }
  ],
  "domande": [
@@ -315,6 +378,30 @@
     [
      2150,
      -5800
+    ]
+   ]
+  },
+  {
+   "titolo": "WC accessibile",
+   "testo": "Dal simbolo sulla tavola: 93 cm liberi di fianco al WC (minimo 100) e bordo a 52 cm dalla parete dietro (previsti 75-80). Il simbolo è solo indicativo?",
+   "punti": [
+    [
+     330,
+     -4480
+    ]
+   ]
+  },
+  {
+   "titolo": "Aspiratori nei bagni",
+   "testo": "Il computo prevede tre aspiratori. La Legge 10 scrive ventilazione forzata non presente. Va aggiornata?",
+   "punti": [
+    [
+     500,
+     -700
+    ],
+    [
+     1900,
+     -4700
     ]
    ]
   }

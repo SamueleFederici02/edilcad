@@ -17,7 +17,10 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 - **Verifica** altezze, superfici, porte e rapporti aeroilluminanti.
 - **Calcola** superficie calpestabile, stima catastale, quantità e demolizioni.
 
+- **Riassume le misure in tabelle** nel report: stanze, pareti, demolizioni e confronto con il computo.
 - **Prepara una tavola con le domande** per il tecnico, numerate direttamente sulla pianta.
+
+![Tabelle di misure e quantità nel report](esempi/deposito-bricherasio/misure.png)
 
 ![Ricalco di esempio](esempi/ricalco.png)
 
@@ -78,6 +81,8 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 - Quali muri sono portanti non si può sapere da un disegno. `indizi_portanti.py` confronta più piani e dà solo indizi, mai una conferma.
 - I risvolti accanto agli infissi si riconoscono solo se finestre e porte sono su un layer con un nome riconoscibile (per esempio "serramenti" o "infissi"). Un tratto di parete troppo sottile, lungo meno di 40 cm e attaccato a una finestra, esce come "non verificato" e non come errore.
 - Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, due formati provati finora: Edilclima e un modulo dell'Emilia-Romagna). Non rifà il calcolo.
+- Le quantità nel report riguardano le pareti disegnate con contorni chiusi: tetti, solai, impianti e isolanti disegnati solo a riempimento restano fuori.
+- Non conosce ancora le regole dei luoghi di lavoro (D.Lgs. 81/2008) e controlla solo in parte i bagni accessibili.
 - Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.
 - Se il report non segnala nulla, non significa che il progetto sia a norma. L'ultima pagina elenca cosa è stato controllato e cosa no.
 

@@ -6,6 +6,17 @@ python3 scripts/quantita.py disegno.dxf regole.json --csv computo.csv
 
 Il CSV si apre in Excel (separatore `;`, virgola decimale). Uscita 1 = ci sono righe `ATTENZIONE` da risolvere o riportare all'utente.
 
+## Nel report
+
+`controlla_dxf.py --pdf` aggiunge da solo la pagina "Misure e quantità": stanze (superficie, altezza, volume), pareti, demolizioni e avvertenze. Se c'è un computo o un preventivo, aggiungere il confronto:
+
+```json
+"fonte_confronto": "il computo del progetto",
+"confronto_quantita": [{"voce": "Pareti in forati", "righe": [["M6", "Blocco forato"], ["T1", "Tramezzo in forati"]], "unita": "m2", "valore": 32.10, "nota": "altezza 3,00 m, porte non tolte"}]
+```
+
+`righe` contiene coppie codice del pacchetto e nome dello strato, che vengono sommate. Calcolare le quantità **prima** di leggere il documento. In `nota` scrivere la causa solo se verificata sulle dimensioni riportate nel documento; altrimenti lasciarla vuota ("Da chiarire").
+
 ## Superfici
 
 - **Calpestabile:** somma dei contorni sul layer dei locali, senza muri né soglie delle porte. Se il contorno è disegnato sul muro grezzo, gli intonaci non sono tolti: dirlo.

@@ -22,7 +22,9 @@ I PDF originali non sono copiati qui: si scaricano dalla pagina della delibera.
 
 **Disegno.** Stato di fatto: 23 vertici su 24 entro 1 cm dalla tavola originale; l'altro è sulla curva dello spigolo. Progetto: 51 su 58 entro 2 cm; gli altri sono sulla curva, sui bordi dell'isolante alla porta e sulla porta del servizio pubblico, dove quota scritta e disegno non coincidono.
 
-**Quantità.**
+**Quantità.** Sono anche nel report, alla pagina "Misure e quantità".
+
+![Misure e quantità](misure.png)
 
 | Voce | EdilCad | Computo | Perché differiscono |
 |---|---|---|---|
@@ -33,13 +35,13 @@ I PDF originali non sono copiati qui: si scaricano dalla pagina della delibera.
 
 Le lunghezze coincidono, tranne quella dei tramezzi. Contano soprattutto altezze e modo di togliere i vani: vanno decisi prima di confrontare due computi.
 
-**Differenze tra i documenti:** sono i sei punti della tavola in alto. Sono domande, non errori accertati: la spiegazione può stare in documenti non letti.
+**Differenze tra i documenti:** sono gli otto punti della tavola in alto. Sono domande, non errori accertati: la spiegazione può stare in documenti non letti.
 
 **Sicurezza:** il controllo si è fermato sull'apertura nel muro a sud. La tavola delle demolizioni la indica come muratura portante, e il progetto strutturale c'è.
 
 ## Cosa non è stato controllato
 
-Strutture, impianti, antincendio, acustica e regolamento edilizio comunale. Bagni e porte sono confrontati con le soglie generali, non con tutte le regole dei luoghi di lavoro.
+Strutture, impianti, antincendio, acustica, regolamento edilizio comunale e regole dei luoghi di lavoro. Il servizio accessibile è controllato solo in parte, con misure prese dai simboli dei sanitari: spazio di manovra, maniglioni e altezze restano da vedere.
 
 ## Ripetere la prova
 

@@ -71,3 +71,22 @@ Fonte: https://studiomadera.it/news/644-porte-interne
 ## Tramezzi, acustica, antincendio
 
 Nessuno spessore minimo generale inserito. Contano prestazioni certificate del pacchetto (Rw, REI/EI): chiedere il requisito e la scheda o il rapporto di prova. Non dedurre un REI dallo spessore.
+
+## Bagno accessibile
+
+Per un servizio igienico accessibile aggiungere al locale:
+
+```json
+"accessibile": {"asse_wc_parete_mm": 880, "accostamento_wc_mm": 930, "bordo_wc_mm": 520, "fronte_lavabo_mm": 1370, "da_simbolo": true}
+```
+
+Soglie dal DM 236/1989, punto 8.1.6 (testo su [Normattiva](https://www.normattiva.it/eli/stato/DECRETO_MINISTERIALE/1989/06/14/236/CONSOLIDATED/)): asse del WC ad almeno 40 cm dalla parete laterale, 100 cm liberi di fianco misurati dall'asse, bordo anteriore a 75-80 cm dalla parete dietro, 80 cm davanti al lavabo. `da_simbolo: true` se le misure vengono dal disegno di un sanitario generico: lo scarto diventa un avviso, perché il simbolo può non avere le dimensioni vere. Spazio di manovra, maniglioni e altezze restano da controllare a mano. In un adeguamento possono valere deroghe: le valuta il tecnico.
+
+## Dati da cercare sempre nei documenti
+
+- Ventilazione dei bagni senza finestra: confrontare computo e Legge 10.
+- Luoghi di lavoro: valgono anche i requisiti dell'allegato IV del D.Lgs. 81/2008, che lo script non controlla. Dirlo.
+- Superficie utile della Legge 10 contro quella misurata.
+- Larghezza delle porte in pianta, tavola strutture, abaco e computo.
+- Profili in acciaio delle cerchiature: tavola strutture contro computo.
+- Regola di misurazione dei vani nel capitolato.

@@ -11,6 +11,8 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 avvisi = []
+stanze = []  # (nome, superficie m2, altezza mm, perimetro m, altezza media?), riempita da superfici()
+totali = {}
 
 
 def avviso(t):
@@ -146,6 +148,8 @@ def superfici(doc, k, reg, muri):
             nota = "  (sotto 1,50 m: esclusa dalla catastale)"
         print(f"  {l['nome']:<20}{t[0].area/1e6:8.2f} m2{nota}")
         tot += t[0].area / 1e6
+        media = None if h else C.altezza_media(l, [(x / k, y / k) for x, y in t[0].exterior.coords[:-1]], k)[0]
+        stanze.append((l["nome"], t[0].area / 1e6, h or media, t[0].length / 1000, bool(media)))
         if h is None or h >= 1500:
             usati.append(t[0])
         if h:
@@ -198,6 +202,7 @@ def superfici(doc, k, reg, muri):
         print(f"  Pertinenze limitate a meta dei vani principali: {a/2:.2f} m2")
         pert = a / 2
     somma = a + pert
+    totali["catastale"] = somma
     print(f"  {'CATASTALE (stima)':<20}{math.floor(somma + .5):5d} m2  (DPR 138/1998, all. C; esatta {somma:.2f})")
     print(f"  Dentro la sagoma, tra porte, finestre e zone non attribuite: {ignoto:.2f} m2")
     return perim
@@ -209,7 +214,7 @@ def computo(doc, k, reg, perim, prima=None):
     decl = reg.get("aperture", [])
     for p in reg["pacchetti"]:
         if p.get("tipo") not in ("parete", "tramezzo"):
-            avviso(f"{p['codice']}: tipo '{p.get('tipo')}' non computato")
+            avviso(f"{p['codice']}: {p.get('tipo')}, quantità non calcolate (solo le pareti)")
             continue
         h, mis = p.get("altezza_mm"), []
         for s in p["strati"]:
@@ -218,7 +223,7 @@ def computo(doc, k, reg, perim, prima=None):
                 if not m.is_empty:
                     mis.append((s, m))
         if not mis:
-            avviso(f"{p['codice']}: nessuno strato misurabile")
+            avviso(f"{p['codice']}: quantità non calcolate, gli strati non sono disegnati con contorni chiusi")
             continue
         s0, m0 = max(mis, key=lambda q: q[0]["spessore_mm"])
         v = vani(m0, s0["spessore_mm"])
@@ -271,6 +276,18 @@ def computo(doc, k, reg, perim, prima=None):
         print(f"  {c:<8}{n[:43]:<44}{f(sp, 0):>6}{f(l):>9}{f(a):>9}{f(vol):>8}  {o}")
     print("  Quantità nette: senza sfridi, spallette, prezzi. Le regole del prezzario possono dedurre i vani in altro modo.")
     return righe, f
+
+
+def per_report(doc, k, reg, prima=None):
+    """Dati per la pagina "Misure e quantità" di controlla_dxf.py: stanze, righe del computo, avvisi."""
+    import contextlib, io
+    avvisi.clear(), stanze.clear(), totali.clear()
+    with contextlib.redirect_stdout(io.StringIO()):
+        muri = [materiale(doc, k, x) for x in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer"))]
+        avvisi.clear()
+        perim = superfici(doc, k, reg, muri)
+        righe, _ = computo(doc, k, reg, perim, prima)
+    return {"stanze": list(stanze), "righe": righe, "avvisi": list(dict.fromkeys(avvisi)), "catastale": totali.get("catastale")}
 
 
 def main():

@@ -1,5 +1,5 @@
 """Prove su disegni inventati con risultato noto: python -m unittest discover tests"""
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 import cv2
 import ezdxf
 import numpy as np
@@ -248,11 +248,18 @@ class Prove(unittest.TestCase):
         o = lancia("controlla_dxf.py", f("progetto.dxf"), f("regole.json"), "--confronta", f("stato-di-fatto.dxf"), "--legge10", f("legge10.json")).stdout
         self.assertIn("FERMARSI", o)
         self.assertIn("misurati 140.0 mm, previsti 120", o)
-        self.assertIn("Totale: 28 OK, 2 ERRORE, 2 AVVISO, 9 NON VERIFICATO", o)
+        self.assertRegex(o, r"AVVISO +Servizio pubblico: spazio di fianco al WC, dal suo asse 93 cm, minimo 100 cm")
+        self.assertIn("Totale: 30 OK, 2 ERRORE, 4 AVVISO, 10 NON VERIFICATO", o)
         q = lancia("quantita.py", f("progetto.dxf"), f("regole.json"), "--prima", f("stato-di-fatto.dxf")).stdout
         # Isolante disegnato 14 cm invece di 12: i metri quadri sono quelli della parete, 13,17.
         self.assertRegex(q, r"EPS con grafite +140 +4,70 +13,17")
         self.assertIn("1.36 m3", q)
+        lancia("controlla_dxf.py", f("progetto.dxf"), f("regole.json"), "--confronta", f("stato-di-fatto.dxf"), "--pdf", self.f("mis.pdf"))
+        if shutil.which("pdftotext"):
+            t = subprocess.run(["pdftotext", "-layout", self.f("mis.pdf"), "-"], capture_output=True, text=True).stdout
+            for atteso in ("Misure e quantità", "Totale delle stanze indicate", "36,24", "Confronto con il computo del progetto", "14%"):
+                self.assertIn(atteso, t)
+            self.assertNotIn("Non calcolate:", t)
 
     def test_dwg_finto_rifiutato_e_copertura(self):
         with open(self.f("finto.dwg"), "wb") as f:

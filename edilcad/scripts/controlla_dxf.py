@@ -506,6 +506,8 @@ def controlla_locali(doc, regole, k):
             aeroilluminante(loc, area, regole.get("aeroilluminante", {}), c, rag, {o: locali_norme(regole, o, tipo) for o in ("aerante", "illuminante")})
         elif tipo == "bagno":
             bagno_locale(loc, area, regole, c, rag)
+            if loc.get("accessibile"):
+                bagno_accessibile(loc, c, rag)
             if loc.get("ventilazione_meccanica") or loc.get("finestre") or loc.get("finestra_m2"):
                 dico("OK", f"{nome}: finestra o aspirazione meccanica dichiarata", c, rag, LEGGE, DM75.format("7"))
             else:
@@ -532,6 +534,22 @@ def apribile(loc):
         return sum(w["larghezza_mm"] * w["altezza_mm"] * w["quota_apribile"] for w in loc["finestre"]) / 1e6
     except (KeyError, TypeError):
         return None
+
+
+def bagno_accessibile(loc, c, rag):
+    """Misure del servizio igienico accessibile dichiarate nelle regole (mm), lette dal disegno dei sanitari."""
+    b, nome, rif = loc["accessibile"], loc["nome"], "DM 236/1989, punto 8.1.6"
+    for chiave, testo, lo, hi in (("asse_wc_parete_mm", "asse del WC dalla parete laterale", 400, None), ("accostamento_wc_mm", "spazio di fianco al WC, dal suo asse", 1000, None),
+                                  ("bordo_wc_mm", "bordo anteriore del WC dalla parete dietro", 750, 800), ("fronte_lavabo_mm", "spazio davanti al lavabo", 800, None)):
+        v = b.get(chiave)
+        lim = f"minimo {lo / 10:g} cm" if hi is None else f"previsti {lo / 10:g}-{hi / 10:g} cm"
+        if v is None:
+            dico("NON VERIFICATO", f"{nome}: {testo} non indicato, {lim}", c, rag, LEGGE, rif)
+        else:
+            # Un simbolo di blocco mostra dove sta il sanitario, non le sue misure vere: lo scarto va chiarito.
+            simbolo = b.get("da_simbolo")
+            dico("OK" if v >= lo and (hi is None or v <= hi) else "AVVISO" if simbolo else "ERRORE", f"{nome}: {testo} {v / 10:g} cm, {lim}" + (" (misurato sul simbolo del sanitario)" if simbolo else ""), c, rag, LEGGE, rif)
+    dico("NON VERIFICATO", f"{nome}: spazio di manovra della carrozzina, maniglioni e altezze dei sanitari da controllare a mano", c, rag, LEGGE, rif)
 
 
 def bagno_locale(loc, area, regole, c, rag):
@@ -1322,7 +1340,7 @@ def scrivi_domande(doc, percorso, regole):
         print("ATTENZIONE  troppe domande per una pagina sola: accorciare i testi")
 
 
-def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=()):
+def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=(), dati=None):
     import textwrap
     import matplotlib
     matplotlib.use("Agg")
@@ -1384,6 +1402,8 @@ def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=()):
         if stato["fig"]:
             pdf.savefig(stato["fig"])
             plt.close(stato["fig"])
+        if dati:
+            pagine_misure(pdf, plt, dati, regole, nota)
         if coperto:
             f = plt.figure(figsize=(11.69, 8.27))
             f.text(0.04, 0.94, "Cosa è stato controllato e cosa no", fontsize=14, weight="bold")
@@ -1398,6 +1418,91 @@ def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=()):
             f.text(0.04, 0.03, nota, fontsize=7.5)
             pdf.savefig(f)
             plt.close(f)
+
+
+def misure(doc, regole, k, prima):
+    """Stanze e quantità per il report. Un problema qui non deve impedire il resto del controllo."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import quantita as Q
+        # quantita.py usa una sua copia di questo modulo: stesse zone e stessi layer divisi per colore.
+        Q.C.ZONE.update(ZONE)
+        Q.C.PER_COLORE.update(PER_COLORE)
+        return Q.per_report(doc, k, regole, prima)
+    except Exception as e:
+        return {"errore": f"{type(e).__name__}: {e}"}
+
+
+def pagine_misure(pdf, plt, dati, regole, nota):
+    import textwrap
+    it = lambda v, n=2: "-" if v is None else f"{v:.{n}f}".replace(".", ",")
+    st = {"f": None, "y": 0}
+
+    def nuova(tit="Misure e quantità"):
+        if st["f"]:
+            pdf.savefig(st["f"])
+            plt.close(st["f"])
+        st["f"] = plt.figure(figsize=(11.69, 8.27))
+        st["f"].text(0.04, 0.94, tit, fontsize=14, weight="bold")
+        st["f"].text(0.04, 0.03, nota, fontsize=7.5)
+        st["y"] = 0.90
+
+    def tabella(titolo, colonne, righe, fondo=None):
+        """colonne: (nome, x, destra?, caratteri per riga)."""
+        def testata(seg=""):
+            st["f"].text(0.04, st["y"], titolo + seg, fontsize=11, weight="bold", va="top")
+            st["y"] -= 0.034
+            for n, x, dx, _ in colonne:
+                st["f"].text(x, st["y"], n, fontsize=8.5, weight="bold", va="top", ha="right" if dx else "left", color="#555555")
+            st["y"] -= 0.026
+        if st["y"] < 0.135 + 0.0265 * min(len(righe), 4):
+            nuova("Misure e quantità (segue)")
+        testata()
+        for r in righe + ([fondo] if fondo else []):
+            celle = [textwrap.wrap(str(c), w) or [""] for c, (_, _, _, w) in zip(r, colonne)]
+            alt = max(map(len, celle)) * 0.0195 + 0.007
+            if st["y"] - alt < 0.07:
+                nuova("Misure e quantità (segue)")
+                testata(" (segue)")
+            for c, (_, x, dx, _) in zip(celle, colonne):
+                st["f"].text(x, st["y"], "\n".join(c), fontsize=8.8, va="top", linespacing=1.25, ha="right" if dx else "left", weight="bold" if r is fondo else "normal")
+            st["y"] -= alt
+        st["y"] -= 0.028
+
+    nuova()
+    if "errore" in dati:
+        st["f"].text(0.04, 0.88, "Non calcolate: " + dati["errore"][:150], fontsize=9.5)
+    else:
+        s = dati["stanze"]
+        if s:
+            vol = [a * h / 1000 if h else None for _, a, h, *_ in s]
+            tabella("Stanze", [("Stanza", .04, 0, 40), ("Superficie m²", .44, 1, 12), ("Altezza m", .56, 1, 12), ("Volume m³", .68, 1, 12), ("Perimetro m", .80, 1, 12)],
+                    [(n, it(a), it(h / 1000 if h else None) + (" media" if m else ""), it(v), it(p)) for (n, a, h, p, m), v in zip(s, vol)],
+                    ("Totale delle stanze indicate", it(sum(x[1] for x in s)), "", it(sum(vol)) if None not in vol else "", ""))
+        nomi = {p["codice"]: p.get("descrizione") or p["codice"] for p in regole.get("pacchetti", [])}
+        q = dati["righe"]
+        if q:
+            tabella("Quantità", [("Parete", .04, 0, 46), ("Materiale", .36, 0, 42), ("Spessore cm", .69, 1, 10), ("Lunghezza m", .78, 1, 10), ("Superficie m²", .88, 1, 12), ("Volume m³", .96, 1, 10)],
+                    [("Stanze" if c == "LOCALI" else nomi.get(c, c if not n.startswith("Demolizione") else "Demolizioni"), n + ("" if o == "misurato" else " (stimato)"), it(sp / 10 if sp else None, 1), it(l), it(a), it(v))
+                     for c, n, sp, l, a, v, _, o in q])
+        conf = []
+        for x in regole.get("confronto_quantita", []):
+            col = {"m2": 4, "m3": 5, "m": 3}[x["unita"]]
+            v = [r[col] for r in q if any(r[0] == c and (not n or r[1] == n) for c, n in x["righe"])]
+            if v and None not in v and x.get("valore"):
+                conf.append((x["voce"], f"{it(sum(v))} {x['unita'].replace('2', '²').replace('3', '³')}", it(x["valore"]), f"{(sum(v) / x['valore'] - 1) * 100:+.0f}%", x.get("nota") or "Da chiarire"))
+        if conf:
+            tabella(f"Confronto con {regole.get('fonte_confronto') or 'il computo'}", [("Voce", .04, 0, 38), ("Dal disegno", .40, 1, 14), ("Documento", .50, 1, 12), ("Differenza", .60, 1, 10), ("Perché", .63, 0, 58)], conf)
+        note = (["Stanze con altezza media: il volume è superficie per altezza media, calcolata sulle parti oltre 1,80 m."] if any(x[4] for x in s) else []) + ["Misure prese dal disegno, senza sfridi, spallette e prezzi. Le altezze sono quelle dichiarate, non misurate sul posto."]
+        if dati.get("catastale"):
+            note.append(f"Superficie catastale stimata: {it(dati['catastale'], 0)} m² (DPR 138/1998). Quella ufficiale è in visura.")
+        for n in dati["avvisi"]:
+            # "M1: ..." o "M1 Isolante: ..." diventano il nome della parete.
+            c = re.match(r"([^\s:]+)(?=[:\s])", n)
+            note.append(nomi[c[1]] + (", " if n[len(c[1])] == " " else "") + n[len(c[1]):].lstrip(" ") if c and c[1] in nomi else n)
+        tabella("Avvertenze", [("", .04, 0, 150)], [(n,) for n in dict.fromkeys(note)])
+    pdf.savefig(st["f"])
+    plt.close(st["f"])
 
 
 def riquadro(z):
@@ -1473,11 +1578,13 @@ def main():
         if o.domande:
             scrivi_domande(doc, o.domande, regole)
         if o.segna or o.pdf:
+            # Con due piante nello stesso file, o spostate, le demolizioni non si possono sottrarre direttamente.
+            dati = misure(doc, regole, k, prima if o.confronta and prima is not doc and not (o.zona_prima or o.sposta_prima) else None) if o.pdf else None
             punti = segna(doc, k)
             if o.segna:
                 doc.saveas(o.segna)
             if o.pdf:
-                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole, coperto)
+                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole, coperto, dati)
     c = Counter(e[0] for e in esiti)
     print(f"\nSoglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore.")
     print("Totale: " + ", ".join(f"{c[x]} {x}" for x in ("OK", "ERRORE", "AVVISO", "NON VERIFICATO")))
