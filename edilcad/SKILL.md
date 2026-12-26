@@ -96,7 +96,7 @@ Per superficie calpestabile, catastale e quantità di muri, isolanti e intonaci 
    python3 scripts/controlla_dxf.py dopo.dxf regole.json --confronta prima.dxf --segna dopo-controllato.dxf --pdf confronto.pdf
    ```
 
-   Elenca pilastri e travi in `layer_portanti`. Se compare `FERMARSI`, non consegnare la modifica: applica "Elementi portanti". L'assenza di segnalazioni non prova che la modifica sia sicura: lo script riconosce solo layer di muri e strutture, allo stesso posto nei due disegni.
+   Elenca pilastri e travi in `layer_portanti`. I tramezzi che spariscono per intero si dichiarano con `"demolito": true` (vedi [references/superfici-computo.md](references/superfici-computo.md)). Se compare `FERMARSI`, non consegnare la modifica: applica "Elementi portanti". L'assenza di segnalazioni non prova che la modifica sia sicura: lo script riconosce solo layer di muri e strutture, allo stesso posto nei due disegni.
 8. **Correggi la geometria**, mai il testo della quota o la regola per far passare il controllo. Poi salva e ripeti.
 
 ## Scegliere come disegnare

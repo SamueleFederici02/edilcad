@@ -22,8 +22,10 @@ Il CSV si apre in Excel (separatore `;`, virgola decimale). Uscita 1 = ci sono r
 - Pacchetti di tipo `pavimento`, `soffitto`, `solaio` o `copertura`: aggiungere `"stanze": "tutte"` oppure l'elenco dei nomi. Senza, non si calcolano.
 - La `copertura` segue la pendenza: da `piani_falda` delle stanze o da `"pendenza_percento"`. Conta solo sopra le stanze indicate, senza muri, gronde e sovrapposizioni.
 - `"computa": ["XPS", "Piastrelle"]` limita le quantità a quegli strati, per esempio ai soli materiali nuovi.
-- Pareti senza `altezza_mm` in stanze con `piani_falda`: i m² seguono la falda lungo la parete. L'avviso dice quanti metri sono coperti sul totale.
+- Pareti senza `altezza_mm` in stanze con `piani_falda`: i m² seguono la falda lungo la parete, contata una volta sola anche tra due stanze. Se ai due lati le altezze sono diverse vale la più alta e lo script lo scrive: chiedere se il muro arriva al tetto o si ferma al controsoffitto. L'avviso dice quanti metri sono coperti sul totale.
 - Isolanti disegnati solo a riempimento: funzionano, anche divisi per colore (`"layer": "ISOLANTE#43"`).
+- Se le stanze per i controlli di legge non coprono tutto, per esempio in un sottotetto, le quantità possono usare zone diverse: `"locali_quantita"`, stessa forma di `locali` ma su un altro layer.
+- Il report ha una pagina "Cosa è stato misurato" con le zone numerate e colorate: controllare che coprano tutto ciò che si vuole computare.
 - `"nota_misure"` aggiunge una frase alle avvertenze, per esempio se le stanze indicate non coprono tutta la casa. Dirlo sempre quando è così.
 
 ## Superfici
@@ -43,6 +45,9 @@ Il CSV si apre in Excel (separatore `;`, virgola decimale). Uscita 1 = ci sono r
 
 - **Demolizioni:** `--prima stato-di-fatto.dxf`. Il volume si calcola solo se il vuoto corrisponde a un'apertura dichiarata, ed è quello della luce netta: per una cerchiatura il foro vero è più largo.
 - Se uno strato è disegnato con uno spessore diverso dal previsto, le quantità seguono il disegno e compare un avviso.
+- **Tramezzi interi da demolire:** un pacchetto con `"demolito": true`, l'altezza e il layer che hanno nello stato di fatto. Serve `--prima`. Se il muro è da 15 cm o più il controllo dice FERMARSI, anche quando nello stesso posto se ne disegna uno nuovo.
+- Muri con `"esistente": true` e senza altezza non entrano nel computo.
+- Rileggere le dimensioni riga per riga: gli errori di virgola (0,015 al posto di 0,15) non si vedono dal totale.
 - Prima di confrontare due computi allineare **altezze** e **regola dei vani**: di solito le differenze vengono da lì.
 - Ogni strato con un layer è **misurato**; gli altri sono stimati sullo strato misurato più vicino.
 - I muri si disegnano interrotti nei vani. Lo script misura i vani e li confronta con `aperture`: se coincidono aggiunge il muro sopra e sotto, altrimenti lo dice e non lo aggiunge.

@@ -10,11 +10,14 @@ python3 scripts/controlla_dxf.py disegno.dxf regole.json --legge10 legge10.json 
 - Serve `pdftotext` e un PDF con testo selezionabile. Con una scansione, leggere le tabelle dall'immagine e farle confermare.
 - Estrae stratigrafie e tabelle progetto/limite, ricalcola somma degli strati e trasmittanza, e controlla che le caselle barrate corrispondano ai numeri.
 - `pacchetti` nel JSON è pronto per il file delle regole: mancano solo `layer`, `descrizione` leggibile e `portante`. Rileggere i valori sul PDF prima di usarli.
-- Provato su due formati: un modulo dell'Emilia-Romagna e le schede di Edilclima EC700. Con altri formati, se escono 0 stratigrafie o 0 righe, leggere a mano: non vuol dire che la relazione sia vuota.
+- Formati provati su relazioni vere: Edilclima EC700, TerMus (ACCA), Mc4Suite, Blumatica Energy e un modulo dell'Emilia-Romagna. Mc4Suite non ha codici: lo script usa `P` e il numero di pagina. TerMus ripete la stessa sigla in più schede: contano MR1, MR2, SL1... Con altri formati, se escono 0 stratigrafie o 0 righe, leggere a mano: non vuol dire che la relazione sia vuota.
 - Se il PDF contiene più edifici, lo script lo dice: sceglierne uno con `--edificio testo`. Lo stesso codice (M6) può indicare pareti diverse.
 - Una relazione può contenere più edifici o impianti e più categorie di intervento: guardare le pagine e dividere le righe.
 - In alcune tabelle la casella SI riguarda la condensa, non la trasmittanza: lo script lo scrive.
 - Se esiste una revisione, leggere entrambe e confrontare gli strati dello stesso muro. Chiedere quale è depositata.
+- La formazione di **muffa** segnata NON VERIFICATA nelle schede TerMus esce come avviso: chiedere al termotecnico.
+- Confrontare titolo e strati: capita una scheda "Sp. 30 cm" con strati per 28, o "laterizio forato" con strati in cartongesso.
+- File `.p7m` (firmati): il PDF è dentro. `openssl cms -verify -noverify -no_check_time -inform DER -in file.pdf.p7m -out file.pdf` lo estrae, senza controllare la firma.
 - Non rifà il calcolo e non dice se la relazione è giusta.
 
 ## Indizi tra i piani

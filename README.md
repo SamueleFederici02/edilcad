@@ -90,13 +90,19 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 python tests/errori_nascosti.py 40 31415
 ```
 
+Altre prove, con gli stessi limiti:
+
+- **Ricalco con muri inclinati** (`tests/muri_obliqui.py`): 80 piante inventate, rovinate come vecchie scansioni. Muri pieni: 520 su 524 ritrovati, 4 proposte sbagliate. Muri a due linee: 486 su 524, 2 sbagliate; quasi tutti i mancanti sono tramezzi larghi 8 pixel.
+- **Relazioni Legge 10 vere:** 8 relazioni pubbliche con stratigrafie, di quattro programmi. Tutte le schede lette; una sola, di pagina incompleta, segnalata come "non verificata".
+- **Un appartamento intero** da un progetto pubblico veneto (documenti non ripubblicabili). Il ricalco copre il 95% dei muri della tavola originale e i m² coincidono con quelli scritti. La prima esecuzione ha dato 5 errori, di cui 4 falsi: ora corretti. Il confronto tra i documenti ha trovato, tra l'altro, un muro da 15 cm computato 1,5 cm e tre misure dell'abaco diverse dalla pianta.
+
 ## Limiti principali
 
 - I DWG vengono convertiti da soli se c'è Node.js (LibreDWG, scaricato da npm al primo uso), `dwg2dxf` o ODA File Converter. Altrimenti serve un DXF.
-- Il ricalco automatico riconosce solo muri orizzontali e verticali; porte e finestre dei fogli disegnati a mano vanno inserite a mano.
+- Il ricalco automatico riconosce muri dritti in qualsiasi direzione, non curvi. A due linee sfuggono i tramezzi larghi meno di circa 10 pixel: scansionare a risoluzione più alta. Porte e finestre dei fogli disegnati a mano vanno inserite a mano.
 - Quali muri sono portanti non si può sapere da un disegno. `indizi_portanti.py` confronta più piani e dà solo indizi, mai una conferma.
 - I risvolti accanto agli infissi si riconoscono solo se finestre e porte sono su un layer con un nome riconoscibile (per esempio "serramenti" o "infissi"). Un tratto di parete troppo sottile, lungo meno di 40 cm e attaccato a una finestra, esce come "non verificato" e non come errore.
-- Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, due formati provati finora: Edilclima e un modulo dell'Emilia-Romagna). Non rifà il calcolo.
+- Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile; formati provati: Edilclima, TerMus di ACCA, Mc4Suite, Blumatica Energy e un modulo dell'Emilia-Romagna). Non rifà il calcolo.
 - Le quantità contano solo le stanze e i pacchetti indicati: niente impianti, sfridi, sporgenze del tetto e pezzi speciali. Con altezze variabili i m² delle pareti valgono solo dove l'altezza è nota.
 - Non conosce ancora le regole dei luoghi di lavoro (D.Lgs. 81/2008) e controlla solo in parte i bagni accessibili.
 - Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.

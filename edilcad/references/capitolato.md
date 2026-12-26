@@ -36,6 +36,6 @@ Lo spessore in capitolato vale per la parete. Nel vano della finestra l'isolante
 
 ## Se nel capitolato gli spessori non ci sono
 
-Capita spesso, soprattutto negli appalti pubblici: il capitolato dà regole generali su materiali, posa e misurazione. Cercare gli spessori, nell'ordine, in relazione Legge 10, tavole strutture, abachi e particolari, elenco prezzi e computo. Annotare la fonte di ogni valore e confrontarli: se due documenti non coincidono è una domanda per il tecnico. Prendere invece dal capitolato le regole di misurazione (quali vani si tolgono).
+Capita spesso, soprattutto negli appalti pubblici: il capitolato dà regole generali su materiali, posa e misurazione. Cercare gli spessori, nell'ordine, in relazione Legge 10, tavole strutture, abachi e particolari, elenco prezzi e computo. Confrontare sempre anche larghezza, altezza e **numero** di porte e finestre tra pianta, abaco e computo. Annotare la fonte di ogni valore e confrontarli: se due documenti non coincidono è una domanda per il tecnico. Prendere invece dal capitolato le regole di misurazione (quali vani si tolgono).
 
 Controllare anche la scala di un PDF vettoriale su una quota nota: "1:100" nel cartiglio non basta. E misurare i tratti quotati: la cifra scritta può non corrispondere al disegno.

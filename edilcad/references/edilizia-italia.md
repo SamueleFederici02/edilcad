@@ -47,7 +47,7 @@ Lo script stima U = 1/(Rsi + somma s/lambda + Rse), sulla sola sezione corrente.
 - Deroghe per montagna ed edifici esistenti (art. 24 DPR 380/2001, "Salva Casa"), solo alle condizioni previste
 
 Fonte: https://www.bosettiegatti.eu/info/norme/statali/1975_dm_05_07.htm
-Lo script misura le superfici e confronta altezze e finestre dichiarate. Non considera deroghe, monolocali e abitanti totali.
+Lo script misura le superfici e confronta altezze e finestre dichiarate. Con `"abitanti": 9` nelle regole controlla anche la superficie totale (art. 2: 14 m² per i primi quattro, 10 per ognuno dei successivi). Non considera deroghe e monolocali. Una stanza con `piani_falda` ma senza `altezza_mm` è controllata su altezza media e punto più basso.
 
 ## Rapporto aeroilluminante
 

@@ -111,39 +111,56 @@ def altezze_falda(loc, punti, k):
     return h, sec
 
 
-def pareti_in_falda(mat, k, distanza=60, passo=20):
-    """(metri, m2) delle pareti che toccano il materiale, nelle stanze con altezza variabile nota."""
+def griglia(pol, passo=40):
     import numpy as np
     from shapely import contains_xy
-    m = m2 = 0.0
+    x0, y0, x1, y1 = pol.bounds
+    x, y = np.meshgrid(np.arange(x0 + passo / 2, x1, passo), np.arange(y0 + passo / 2, y1, passo))
+    x, y = x.ravel(), y.ravel()
+    q = contains_xy(pol, x, y)
+    return np.column_stack([x[q], y[q]])
+
+
+def altezza_vera(loc, pol, k):
+    """Altezza media su tutta la superficie, per il volume. Quella di legge conta solo le parti sopra 1,80 m ed è più alta."""
+    r = altezze_falda(loc, griglia(pol), k)
+    return float(r[0].mean()) if r is not None else None
+
+
+def altezze_muro(punti, k, distanza):
+    """Altezza in mm del muro in ogni punto, dalle stanze vicine. NaN dove non è nota. Tra due stanze vale la più alta."""
+    import numpy as np
+    import shapely
+    h, bassa = np.full(len(punti), np.nan), np.full(len(punti), np.nan)
+    pt = shapely.points(punti)
     for loc, pol in contorni_stanze:
-        if not loc.get("piani_falda"):
+        if not loc.get("piani_falda") and not loc.get("altezza_mm"):
             continue
-        c = list(pol.exterior.coords)
-        verso = 1 if pol.exterior.is_ccw else -1
-        for a, b in zip(c, c[1:]):
-            l = math.dist(a, b)
-            if l < passo:
-                continue
-            n = round(l / passo)
-            t = (np.arange(n) + .5) / n
-            q = np.column_stack([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
-            # Si guarda subito fuori dalla stanza, in perpendicolare: così la parete non si allunga agli angoli.
-            fx, fy = verso * (b[1] - a[1]) / l, -verso * (b[0] - a[0]) / l
-            tocca = np.zeros(n, bool)
-            for d in (3, distanza / 2, distanza):
-                tocca |= contains_xy(mat, q[:, 0] + fx * d, q[:, 1] + fy * d)
-            if tocca.any():
-                h = altezze_falda(loc, q[tocca], k)[0]
-                m += tocca.sum() * l / n / 1000
-                m2 += float(h.sum()) * l / n / 1e6
-    return m, m2
+        q = shapely.distance(pol, pt) <= distanza
+        if q.any():
+            z = altezze_falda(loc, punti[q], k)[0] if loc.get("piani_falda") else np.full(int(q.sum()), float(loc["altezza_mm"]))
+            h[q], bassa[q] = np.fmax(h[q], z), np.fmin(bassa[q], z)
+    return h, bassa
+
+
+def pareti_in_falda(mat, k, spessore, distanza=60, passo=10):
+    """(metri, m2, m con altezze diverse ai due lati) di un muro ad altezza variabile. Ogni tratto conta una volta sola."""
+    import numpy as np
+    m = m2 = diversi = 0.0
+    for g in getattr(mat, "geoms", [mat]):
+        q = griglia(g, passo)
+        if not len(q):
+            continue
+        h, bassa = altezze_muro(q, k, spessore + distanza)
+        n, l = ~np.isnan(h), g.area / spessore / 1000
+        m += l * n.mean()
+        m2 += l * float(np.where(n, h, 0).mean()) / 1000
+        diversi += l * float((n & (h - bassa > 50)).mean())
+    return m, m2, diversi
 
 
 def orizzontale(p, k):
     """m2 di un pavimento, soffitto o tetto sulle stanze indicate. Il tetto segue la pendenza delle falde."""
-    import numpy as np
-    from shapely import contains_xy
     quali = p.get("stanze")
     if not quali:
         avviso(f"{p['codice']}: indicare in quali stanze si trova (\"stanze\": \"tutte\" oppure un elenco)")
@@ -160,13 +177,10 @@ def orizzontale(p, k):
             if p.get("pendenza_percento") is not None:
                 f = math.hypot(1, p["pendenza_percento"] / 100)
             else:
-                x0, y0, x1, y1 = g.bounds
-                x, y = np.meshgrid(np.arange(x0 + 25, x1, 50), np.arange(y0 + 25, y1, 50))
-                q = contains_xy(g, x.ravel(), y.ravel())
-                r = altezze_falda(l, np.column_stack([x.ravel()[q], y.ravel()[q]]), k)
-                if r is None:
+                r = altezze_falda(l, griglia(g), k)
+                if r is None and not l.get("altezza_mm"):
                     piane.append(l["nome"])
-                else:
+                elif r is not None:
                     f = float(r[1].mean())
         tot += g.area / 1e6 * f
     if piane:
@@ -179,7 +193,7 @@ def demolizioni(prima, doc, k, reg, righe):
     """Muri presenti prima e assenti dopo. Il volume si calcola solo se il vuoto corrisponde a un'apertura dichiarata."""
     print("\nDEMOLIZIONI")
     trovate = 0
-    for lay in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer")):
+    for lay in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer") and not p.get("demolito")):
         tolto = materiale(prima, k, lay).difference(materiale(doc, k, lay).buffer(2, join_style=2)).buffer(-5, join_style=2).buffer(5, join_style=2)
         codici = {p["codice"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer") == lay}
         for g in getattr(tolto, "geoms", [tolto]):
@@ -196,7 +210,7 @@ def demolizioni(prima, doc, k, reg, righe):
             else:
                 avviso(f"demolizione {misure}: altezza non nota, volume non calcolato")
     if not trovate:
-        print("  nessuna trovata sui layer dei pacchetti")
+        print("  nessun'altra trovata sui layer dei pacchetti")
 
 
 def vani(mat, spessore, massimo=4000):
@@ -226,7 +240,8 @@ def vani(mat, spessore, massimo=4000):
 
 
 def superfici(doc, k, reg, muri):
-    conf = reg.get("locali")
+    # Le stanze per i controlli di legge e quelle per le quantità possono essere diverse, per esempio in un sottotetto.
+    conf = reg.get("locali_quantita") or reg.get("locali")
     if not conf:
         avviso("locali non descritti: superfici non calcolate")
         return None
@@ -252,7 +267,7 @@ def superfici(doc, k, reg, muri):
         print(f"  {l['nome']:<20}{t[0].area/1e6:8.2f} m2{nota}")
         tot += t[0].area / 1e6
         contorni_stanze.append((l, t[0]))
-        media = None if h else C.altezza_media(l, [(x / k, y / k) for x, y in t[0].exterior.coords[:-1]], k)[0]
+        media = None if h else altezza_vera(l, t[0], k)
         stanze.append((l["nome"], t[0].area / 1e6, h or media, t[0].length / 1000, bool(media)))
         if h is None or h >= 1500:
             usati.append(t[0])
@@ -330,30 +345,48 @@ def computo(doc, k, reg, perim, prima=None):
                 sp = s.get("spessore_mm")
                 righe.append((p["codice"], s["nome"], sp, None, sup, sup * sp / 1000 if sp else None, s.get("fonte") or "", "misurato"))
             continue
+        if p.get("esistente") and not p.get("demolito") and p.get("altezza_mm") is None:
+            continue  # muro che resta com'è: niente da computare
+        if p.get("demolito") and not prima:
+            avviso(f"{p['codice']}: è un muro da demolire, serve il disegno dello stato di fatto (--prima)")
+            continue
         h, mis = p.get("altezza_mm"), []
         for s in p["strati"]:
             if s.get("layer") and s.get("spessore_mm"):
-                m = materiale(doc, k, s["layer"])
+                m = materiale(prima if p.get("demolito") else doc, k, s["layer"])
+                if p.get("demolito"):
+                    # Conta solo ciò che nel progetto non c'è più.
+                    m = m.difference(materiale(doc, k, s["layer"]).buffer(2, join_style=2))
                 if not m.is_empty:
                     mis.append((s, m))
         if not mis:
             avviso(f"{p['codice']}: quantità non calcolate, gli strati non sono disegnati con contorni chiusi")
             continue
         s0, m0 = max(mis, key=lambda q: q[0]["spessore_mm"])
-        v = vani(m0, s0["spessore_mm"])
+        v = vani(m0, spessore_reale(m0) or s0["spessore_mm"])
         d = [a for a in decl if a.get("pacchetto") == p["codice"]]
         trov = sorted(round(x) for x, _ in v)
         dich = sorted(a["larghezza_mm"] for a in d for _ in range(a.get("quantita", 1)))
         combac = len(trov) == len(dich) and all(abs(x - y) <= 20 for x, y in zip(trov, dich))
         print(f"  {p['codice']}: vani misurati nel disegno: {', '.join(f'{x/1000:.2f} m' for x in trov) or 'nessuno'}")
         if h is None:
-            m, m2 = pareti_in_falda(m0, k)
+            t = spessore_reale(m0) or s0["spessore_mm"]
+            m, m2, diversi = pareti_in_falda(m0, k, t)
             if not m:
                 avviso(f"{p['codice']}: altezza non indicata, quantità non calcolate")
                 continue
-            t = spessore_reale(m0) or s0["spessore_mm"]
             tutta = m0.area / t / 1000
-            avviso(f"{p['codice']}: altezza variabile. Calcolati {m:.1f} m di parete su circa {tutta:.1f}, dove l'altezza è nota; parti sopra e sotto finestre e porte escluse")
+            if combac and v:
+                # Sopra e sotto l'apertura il muro arriva all'altezza che ha in quel punto.
+                import numpy as np
+                resto = sorted(d, key=lambda a: a["larghezza_mm"])
+                resto = [a for a in resto for _ in range(a.get("quantita", 1))]
+                for (largo, centro), a in zip(sorted(v), resto):
+                    hv = altezze_muro(np.array([centro], float), k, t + 60)[0][0]
+                    m2 += 0 if np.isnan(hv) else a["larghezza_mm"] * max(0, hv - a["altezza_mm"]) / 1e6
+            avviso(f"{p['codice']}: altezza variabile. Calcolati {m:.1f} m di parete su circa {tutta:.1f}, dove l'altezza è nota" + ("" if combac else "; parti sopra e sotto finestre e porte escluse"))
+            if diversi > 0.2:
+                avviso(f"{p['codice']}: per {diversi:.1f} m le stanze ai due lati hanno altezze diverse; contata la più alta. Se il muro si ferma al controsoffitto la quantità è minore")
             for s in p["strati"]:
                 sp = t if s is s0 else s.get("spessore_mm")
                 if sp and not (p.get("computa") and s["nome"] not in p["computa"]):
@@ -385,7 +418,8 @@ def computo(doc, k, reg, perim, prima=None):
             sup = lung * h / 1000 + extra
             righe.append((p["codice"], s["nome"], sp, lung, sup, sup * sp / 1000, s.get("fonte") or "",
                           "misurato" if m is not None else f"stimato su {sv['nome']}"))
-    if perim:
+    # Con altezze variabili o zone di comodo il perimetro per l'altezza non è la superficie delle pareti.
+    if perim and not reg.get("locali_quantita") and not any(l.get("piani_falda") for l, _ in contorni_stanze):
         lato = {"finestra": 1, "ingresso": 1, "porta": 2}
         if decl and all(a.get("tipo") in lato for a in decl):
             tolto = sum(lato[a["tipo"]] * a["larghezza_mm"] * a["altezza_mm"] * a.get("quantita", 1) for a in decl) / 1e6
@@ -412,7 +446,7 @@ def per_report(doc, k, reg, prima=None):
         avvisi.clear()
         perim = superfici(doc, k, reg, muri)
         righe, _ = computo(doc, k, reg, perim, prima)
-    return {"stanze": list(stanze), "righe": righe, "avvisi": list(dict.fromkeys(avvisi)), "catastale": totali.get("catastale")}
+    return {"stanze": list(stanze), "zone": [(l["nome"], list(g.exterior.coords)) for l, g in contorni_stanze], "righe": righe, "avvisi": list(dict.fromkeys(avvisi)), "catastale": totali.get("catastale")}
 
 
 def main():

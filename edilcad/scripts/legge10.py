@@ -4,6 +4,7 @@
     python3 legge10.py relazione.pdf [altri.pdf ...] [--json legge10.json]
 
 Riporta quello che c'è scritto e ne controlla la coerenza interna. Non rifà il calcolo energetico.
+Formati riconosciuti: tabelle "Caratteristiche termoigrometriche", Edilclima, TerMus (ACCA), Mc4Suite, Blumatica Energy.
 """
 import argparse
 import json
@@ -116,6 +117,131 @@ def strutture_edilclima(testo, pagina, file):
     return out
 
 
+def _tabella(righe, primo, resistenza, scala):
+    """Righe di strati a colonne. `primo`: posto dello spessore, `resistenza`: posto della R, dalla fine se negativo."""
+    strati, sup = [], []
+    for r in righe:
+        m = re.match(r"\s*(\d{1,2})\s+(\S.*)$", r) if primo["numerate"] else None
+        corpo = m[2] if m else r.strip()
+        coda = re.search(rf"\s{{2,}}((?:(?:{NUM})\s*)+)$", corpo)
+        valori = [numero(v) for v in coda[1].split()] if coda else []
+        nome = re.sub(r"\s+", " ", corpo[:coda.start()] if coda else corpo).strip()
+        if re.match(r"(Adduttanza|Resistenza superficiale)\b", nome) and valori:
+            sup.append(valori[-1])
+        elif valori and (m or not primo["numerate"]):
+            r_ = valori[resistenza] if len(valori) >= abs(resistenza) else None
+            strati.append({"nome": nome, "spessore_mm": round(valori[0] * scala, 2), "resistenza": r_ if len(valori) >= primo["minimo"] else None,
+                           "lambda": primo["lambda"](valori)})
+        elif strati and nome and not valori:
+            strati[-1]["nome"] += " " + nome  # descrizione andata a capo
+    return strati, sup
+
+
+def strutture_termus(testo, pagina, file):
+    """Schede di TerMus (ACCA): "Scheda: MR1", strati in mm con le adduttanze come prima e ultima riga."""
+    t = re.search(r"DESCRIZIONE STRATO", testo)
+    fine = re.search(r"(?m)^\s*RESISTENZA\s*=\s*\S+.*TRASMITTANZA\s*=\s*(\S+)", testo)
+    if not t or not fine:
+        return []
+    def campo(e):
+        m = re.search(rf"{e}:\s*(\S.*?)\s*$", testo, re.M)
+        return re.sub(r"\s+", " ", m[1]) if m else ""
+    righe = testo[t.start():fine.start()].splitlines()[2:]
+    strati, sup = _tabella(righe, {"numerate": True, "minimo": 5, "lambda": lambda v: v[1] if len(v) == 7 else None}, -1, 1)
+    tot = re.search(rf"SPESSORE\s*=\s*({NUM})\s*mm", testo)
+    codice, sigla = campo("Scheda") or campo("Codice Struttura"), campo("Codice Struttura")
+    return [{"nome": f"{codice} {campo('Descrizione Struttura')}" + (f" (sigla {sigla})" if sigla and sigla != codice else ""), "codice": codice, "strati": strati,
+             "spessore_totale_mm": numero(tot[1]) if tot else 0.0, "u": numero(fine[1]), "rsi": sup[0] if len(sup) == 2 else None, "rse": sup[1] if len(sup) == 2 else None,
+             "pagina": pagina, "file": file}]
+
+
+def strutture_mc4(testo, pagina, file):
+    """Schede di Mc4Suite: "Descrizione ...", poi "Stratigrafia" con spessori in cm. Non hanno un codice."""
+    t = re.search(r"(?m)^\s*Stratigrafia\s*$", testo)
+    d = re.search(r"(?m)^\s*Descrizione\s{2,}(\S.*?)\s*$", testo)
+    if not t or not d or "MATERIALE" not in testo:
+        return []
+    righe = testo[t.end():].splitlines()
+    inizio = next((i for i, r in enumerate(righe) if "Resistenza superficiale" in r), None)
+    fine = next((i for i, r in enumerate(righe) if i != inizio and "Resistenza superficiale" in r), None)
+    if inizio is None or fine is None:
+        return []
+    strati, sup = _tabella(righe[inizio:fine + 1], {"numerate": False, "minimo": 5, "lambda": lambda v: None}, -4, 10)
+    def dopo(e):
+        m = re.search(rf"(?m)^\s*{e}\s+({NUM})", testo)
+        return numero(m[1]) if m else None
+    return [{"nome": re.sub(r"\s+", " ", d[1]), "codice": f"P{pagina}", "strati": strati, "spessore_totale_mm": round((dopo("Spessore") or 0) * 10, 1),
+             "u": dopo("Trasmittanza termica teorica"), "rsi": sup[0], "rse": sup[1], "pagina": pagina, "file": file}]
+
+
+def strutture_blumatica(testo, pagina, file):
+    """Schede di Blumatica Energy: "Proprietà dei materiali", spessori in metri."""
+    out = []
+    for blocco in re.split(r"(?m)^(?=\s*Cod\.\s+Tipologia)", testo)[1:]:
+        if "Proprietà dei materiali" not in blocco or "Spessore totale" not in blocco:
+            continue
+        testa, tab = blocco.split("Proprietà dei materiali", 1)
+        m = re.search(r"\b([A-Z]{3}-\d+)", testa)
+        resto = re.search(r"(?m)^\s{0,4}(\d)(?=\s)", testa[m.end():]) if m else None  # ultima cifra del codice andata a capo
+        parole = [x.strip() for r in testa.splitlines()[1:] for x in re.split(r"\s{2,}", r.strip()) if x.strip() and not re.fullmatch(r"[A-Z]{3}-\d+|\d", x.strip())]
+        dopo_int = tab.split("(dall", 1)[-1].splitlines()[1:]
+        fine = next(i for i, r in enumerate(dopo_int) if "Spessore totale" in r)
+        strati, _ = _tabella(dopo_int[:fine], {"numerate": True, "minimo": 6, "lambda": lambda v: v[1] or None}, -1, 1000)
+        def dopo(e):
+            x = re.search(rf"{e}[^\n:]*:\s+({NUM})", tab)
+            return numero(x[1]) if x else None
+        codice = m[1] + (resto[1] if resto else "") if m else f"P{pagina}"
+        out.append({"nome": f"{codice} {' '.join(parole)}", "codice": codice, "strati": strati, "spessore_totale_mm": round((dopo("Spessore totale") or 0) * 1000, 1), "u": dopo("Trasmittanza termica totale"),
+                    "rsi": dopo("Resistenza superficiale interna"), "rse": dopo("Resistenza superficiale esterna"), "u_limite": dopo("Valore limite trasmittanza"), "pagina": pagina, "file": file})
+    return out
+
+
+def verifiche_termus(testo, pagina, file, stato):
+    """Coppie "valore / valore,lim ... VERIFICATA", tabella "VERIFICHE DI LEGGE" e muffa delle schede TerMus."""
+    out, prima = [], None
+    def riga(voce, sezione, v, l, verso, barrato, casella="limite"):
+        torna = None if None in (v, l, verso) else v <= l if verso == "max" else v >= l
+        out.append({"voce": voce, "sezione": sezione, "parte": "", "valore": v, "limite": l, "verso": verso, "casella": casella, "barrato": barrato, "torna": torna, "pagina": pagina, "file": file})
+    ESITO = r"(NON VERIFICATA|VERIFICATA|NON SODDISFA|SODDISFA|NON RICHIEST[AO])"
+    barra = lambda e: "NA" if "RICHIEST" in e else "NO" if e.startswith("NON") else "SI"
+    legge = "VERIFICHE DI LEGGE" in testo
+    for r in testo.splitlines():
+        if re.match(r"(Coefficiente|Area solare|Indice|Efficienza)\b", r.strip()):
+            stato["termus"], prima = r.strip(), None
+        a = re.match(rf"\s*(\S.*?)\s{{2,}}({NUM})\b", r)
+        b = re.search(rf"lim\s+({NUM})\b.*?\s{ESITO}\s*$", r)
+        c = re.match(rf"\s*(\S+)\s+({NUM}|-{{3,}})\s+({NUM})\s+{ESITO}\s*$", r) if legge else None
+        tit = stato.get("termus", "")
+        if b and prima:
+            verso = "min" if tit.startswith("Efficienza") else "max"
+            riga(f"{tit.split(' per ')[0]} {prima[0]}".strip(), tit, prima[1], numero(b[1]), verso, barra(b[2]))
+            prima = None
+        elif c:
+            riga(c[1], "Verifiche di legge", numero(c[3]), numero(c[2]), "min" if re.match(r"Eta|SPF|Q|Pel", c[1]) else "max", barra(c[4]))
+        elif a and "lim" not in r:
+            prima = (a[1], numero(a[2]))
+    m = re.search(rf"Verifica formazione muffe\s+{ESITO}", testo)
+    s = re.search(r"Scheda:\s*(\S+)", testo)
+    if m:
+        riga(f"Muffa, struttura {s[1] if s else ''}".strip(), "Verifica igrometrica", None, None, None, barra(m[1]), "condensa")
+    return out
+
+
+def verifiche_blumatica(st):
+    """Le schede Blumatica riportano U e U limite senza casella: il confronto è solo numerico."""
+    return [{"voce": f"Trasmittanza {s['nome']}", "sezione": "Componenti opachi", "parte": "", "valore": s["u"], "limite": s["u_limite"], "verso": "max", "casella": "limite", "barrato": "non barrato",
+             "torna": s["u"] <= s["u_limite"], "pagina": s["pagina"], "file": s["file"]} for s in st if s.get("u_limite") and s["u"]]
+
+
+def punto_decimale(testo):
+    """TerMus e Mc4Suite scrivono i decimali con il punto: li porta alla virgola, come negli altri formati."""
+    punti, virgole = len(re.findall(r"(?<!\S)0\.\d", testo)), len(re.findall(r"(?<!\S)0,\d", testo))
+    if punti <= virgole:
+        return testo
+    # Non tocca i numeri di paragrafo a inizio riga ("4.1 TITOLO") né le parti di un nome ("mv.30").
+    return re.sub(r"(?<=[ \t])(-?\d+)\.(\d+)(?![\w.])", r"\1,\2", testo)
+
+
 def verifiche_edilclima(testo, pagina, file, stato):
     """Righe "codice  descrizione  valore  limite  Positiva" e coppie progetto / limite di H'T."""
     out = []
@@ -178,16 +304,17 @@ def verifiche(testo, pagina, file, stato):
 
 def leggi(pdf):
     nome, st, vf, stato = os.path.basename(pdf), [], [], {}
-    for n, t in enumerate(pagine(pdf), 1):
+    tutte = punto_decimale("\f".join(pagine(pdf))).split("\f")
+    for n, t in enumerate(tutte, 1):
         # Un solo PDF può contenere più relazioni: ognuna comincia con "EDIFICIO : nome".
         m = re.search(r"(?m)^\s*EDIFICIO\s*:\s*(\S.*?)\s*$", t)
         if m:
             stato["edificio"] = m[1]
-        nuove = strutture(t, n, nome) + strutture_edilclima(t, n, nome)
+        nuove = strutture(t, n, nome) + strutture_edilclima(t, n, nome) + strutture_termus(t, n, nome) + strutture_mc4(t, n, nome) + strutture_blumatica(t, n, nome)
         for s in nuove:
             s["edificio"] = stato.get("edificio")
         st += nuove
-        for v in verifiche(t, n, nome, stato) + verifiche_edilclima(t, n, nome, stato):
+        for v in verifiche(t, n, nome, stato) + verifiche_edilclima(t, n, nome, stato) + verifiche_termus(t, n, nome, stato) + verifiche_blumatica(nuove):
             v["edificio"] = stato.get("edificio")
             vf.append(v)
     return st, vf
@@ -223,6 +350,8 @@ def esito(v):
     condensa = v.get("casella") == "condensa"
     f = lambda x: "non indicato" if x is None else f"{x:g}".replace(".", ",")
     t = f"{v['voce']}: progetto {f(v['valore'])}, limite {f(v['limite'])}"
+    if condensa and v["valore"] is None:
+        return ("OK", f"{v['voce']}: verificata") if v["barrato"] == "SI" else ("AVVISO", f"{v['voce']}: nella relazione risulta NON VERIFICATA, chiedere al termotecnico")
     if condensa:
         if v["barrato"] != "SI":
             return "AVVISO", t + ". Controllo della condensa non superato o non barrato"
@@ -232,7 +361,7 @@ def esito(v):
     if v["barrato"] == "NO":
         return "AVVISO", t + ". Nella relazione è barrato NO: leggere la motivazione"
     if v["barrato"] == "non barrato":
-        return "AVVISO", t + ". Nessuna casella barrata"
+        return "AVVISO", t + (". Supera il limite scritto nella relazione" if v["torna"] is False else ". Nessuna casella barrata")
     return ("OK", t) if v["torna"] else ("NON VERIFICATO", t + ". Barrato SI; confronto non fatto, non è chiaro se il limite sia massimo o minimo")
 
 

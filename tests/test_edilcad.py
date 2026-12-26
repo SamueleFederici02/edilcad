@@ -1,5 +1,5 @@
 """Prove su disegni inventati con risultato noto: python -m unittest discover tests"""
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, math, os, shutil, subprocess, sys, tempfile, unittest
 import cv2
 import ezdxf
 import numpy as np
@@ -230,6 +230,62 @@ class Prove(unittest.TestCase):
                               "7.2   Rendimento dei generatori\n  Caldaia   106,10    92,76   [_]NA* [X]SI [_]NO\n", 1, "x.pdf", {})
         self.assertEqual([legge10.esito(x)[0] for x in v], ["OK", "ERRORE", "OK"])
 
+    def test_legge10_altri_programmi(self):
+        import legge10 as L
+        termus = """
+                          Scheda: MR9
+Codice Struttura:         X-1
+Descrizione Struttura:    Parete inventata
+
+ N.   DESCRIZIONE STRATO              s     lambda     C       M.S.    P<50*10    C.S.    R
+      (dall'interno all'esterno)    [mm]   [W/mK]  [W/m²K]  [kg/m²]  [kg/msPa]  [J/kgK]  [m²K/W]
+ 1    Adduttanza Interna               0             7.700                          0     0.130
+ 2    Mattone inventato              250   0.500     2.000   200.00    20.000     1000    0.500
+      da prova.
+ 3    Pannello mv.30                 100   0.040     0.400     3.00     1.000     1400    2.500
+ 4    Adduttanza Esterna               0            25.000                          0     0.040
+      RESISTENZA = 3.170 m²K/W                          TRASMITTANZA = 0.315 W/m²K
+      SPESSORE = 350 mm      MASSA SUPERFICIALE = 203 kg/m²
+Verifica formazione muffe     NON VERIFICATA     Fattore
+"""
+        t = L.punto_decimale(termus)
+        s = L.strutture_termus(t, 1, "x.pdf")[0]
+        self.assertEqual((s["codice"], [x["spessore_mm"] for x in s["strati"]], s["strati"][0]["nome"], s["strati"][1]["nome"]), ("MR9", [250, 100], "Mattone inventato da prova.", "Pannello mv.30"))
+        self.assertEqual([l for l, _ in L.coerenza(s)], ["OK", "OK"])
+        self.assertEqual([L.esito(v)[0] for v in L.verifiche_termus(t, 1, "x.pdf", {})], ["AVVISO"])
+        mc4 = """
+ Descrizione               Parete inventata
+ Trasmittanza termica teorica                     0.315 [W/m²K]
+ Spessore                                         35.00 [cm]
+Stratigrafia
+                   MATERIALE         [cm]   [W/mK]  [W/m²K]  [m²K/W]  [kg/m³]  [kJ/kgK]  [-]
+Resistenza superficiale interna                              0.130
+Mattone inventato 1.1.19 80         25.00            2.000   0.500     775      0.92     9
+Pannello                            10.00    0.040           2.500      30      1.40   120
+Resistenza superficiale esterna                              0.040
+"""
+        s = L.strutture_mc4(L.punto_decimale(mc4), 7, "x.pdf")[0]
+        self.assertEqual((s["codice"], [x["spessore_mm"] for x in s["strati"]], [l for l, _ in L.coerenza(s)]), ("P7", [250, 100], ["OK", "OK"]))
+        blu = """
+ Cod.              Tipologia          Confinante con ...      Descrizione
+ PAR-00001                                                    Parete inventata
+                   Parete Esterna     NORD
+ 2                                                            (35 cm)
+                     Proprietà dei materiali
+  N.   (dall'interno verso l'esterno)    [m]     [W/mK]   [kg/m3]   [J/KgK]    [-]    [m2K/W]
+ 1     Mattone inventato cm 25          0,250     0,500   800,000   840,000   9,000    0,500
+ 2     Pannello                         0,100     0,040    30,000  1450,000  50,000    2,500
+                 Spessore totale [m]:   0,350
+   Resistenza superficiale interna (Ri):    0,130 [m2K/W]
+   Resistenza superficiale esterna (Re):    0,040 [m2K/W]
+   Trasmittanza termica totale (U):         0,315 [W/m2K]
+   Valore limite trasmittanza (Ulim):       0,3000 [W/m K]
+"""
+        s = L.strutture_blumatica(blu, 1, "x.pdf")
+        self.assertEqual((s[0]["codice"], [x["spessore_mm"] for x in s[0]["strati"]], [l for l, _ in L.coerenza(s[0])]), ("PAR-000012", [250, 100], ["OK", "OK"]))
+        self.assertIn("Supera", L.esito(L.verifiche_blumatica(s)[0])[1])
+        self.assertEqual(L.punto_decimale("4.1 TITOLO  0.25  0.50"), "4.1 TITOLO  0,25  0,50")
+
     def test_legge10_edilclima(self):
         import legge10
         t = ("Descrizione della struttura: Parete nuova                         Codice: M6\n Trasmittanza termica            0,186    W/m2K\n Spessore                          280    mm\nStratigrafia:\n"
@@ -281,10 +337,15 @@ class Prove(unittest.TestCase):
             {"codice": "T", "tipo": "copertura", "stanze": ["Studio"], "strati": [strato("Lana", 200), strato("Aria", 40)]}])
         o = lancia("quantita.py", self.f("fal.dxf"), r).stdout
         # Lato basso 5 x 2,00 = 10; lato inclinato 4 x 2,50 = 10. Tetto 20 x radice(1 + 1/16) = 20,62.
-        self.assertRegex(o, r"EPS +100 +9,00 +20,00 +2,00")
+        self.assertRegex(o, r"EPS +100 +9,00 +19,94 +1,99")
         self.assertRegex(o, r"Massetto +50 +20,00 +1,00")
         self.assertRegex(o, r"Lana +200 +20,62 +4,12")
         self.assertNotIn("Aria", o)
+        # Volume con l'altezza vera, non con quella di legge: falda da 3,00 a 1,00 m, media 2,00 anche se sopra 1,80 e' 2,40.
+        import quantita as Q
+        from shapely.geometry import box
+        bassa = {"piani_falda": [{"alta": falda["alta"], "bassa": {"punto": [2500, 0], "h_mm": 1000}}]}
+        self.assertAlmostEqual(Q.altezza_vera(bassa, box(0, 0, 5000, 4000), 1), 2000, delta=5)
 
     def test_errori_nascosti(self):
         """Un giro ridotto di errori_nascosti.py: un errore per tipo, piu' le piante corrette."""
@@ -410,6 +471,66 @@ class Prove(unittest.TestCase):
         self.assertEqual(len(m), 4)
         x = [q[0] for w in m for q in (w["da"], w["a"])]
         self.assertLess(abs((max(x) - min(x)) / k - 6000), 50)
+
+    def test_ricalco_muro_inclinato(self):
+        import cv2
+        import numpy as np
+        im = np.full((900, 1200), 255, np.uint8)
+        cv2.rectangle(im, (200, 200), (1000, 700), 0, 20)
+        a, b = (200, 300), (1000, 300 + round(800 * math.tan(math.radians(12))))
+        cv2.line(im, a, b, 0, 14, cv2.LINE_AA)
+        cv2.imwrite(self.f("obl.png"), im)
+        o = lancia("planimetria.py", "rileva", self.f("obl.png"), "--json", self.f("obl.json"))
+        self.assertEqual(o.returncode, 0, o.stderr)
+        with open(self.f("obl.json")) as f:
+            j = json.load(f)
+        self.assertEqual((len(j["muri_pieni"]), len(j["muri_inclinati"])), (4, 1))
+        self.assertAlmostEqual(j["muri_inclinati"][0]["gradi"], 12, delta=0.2)
+        self.assertAlmostEqual(j["muri_inclinati"][0]["spessore_px"], 14, delta=2.5)
+        lancia("planimetria.py", "rileva", self.f("obl.png"), "--json", self.f("obl.json"), "--solo-dritti")
+        with open(self.f("obl.json")) as f:
+            self.assertEqual(json.load(f)["muri_inclinati"], [])
+
+    def test_tramezzo_tra_due_stanze_e_demolizioni(self):
+        # Due stanze da 3 x 4 m sotto la stessa falda (da 4,00 a 2,00 m lungo i 4 m), divise da un tramezzo a pezzi con una porta.
+        def dis(nome, muri, stanze=True):
+            d = ezdxf.new(units=4)
+            m = d.modelspace()
+            for lay, x0, y0, x1, y1 in muri:
+                m.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": lay})
+            for n, x in (("A", 0), ("B", 3100)) if stanze else ():
+                m.add_lwpolyline([(x, 0), (x + 3000, 0), (x + 3000, 4000), (x, 4000)], close=True, dxfattribs={"layer": "LOC"})
+                m.add_text(n, dxfattribs={"layer": "LOC"}).set_placement((x + 1500, 2000))
+            d.saveas(self.f(nome))
+            return self.f(nome)
+        s = lambda n, sp, lay: [{"nome": n, "spessore_mm": sp, "layer": lay, "fonte": "x"}]
+        falda = [{"alta": {"punto": [0, 4000], "h_mm": 4000}, "bassa": {"punto": [0, 0], "h_mm": 2000}}]
+        r = self.regole("due.json", abitanti=2, layer_portanti=["EST"], locali={"layer": "LOC", "elenco": [{"nome": n, "tipo": "ripostiglio", "piani_falda": falda} for n in "AB"]},
+                        aperture=[{"pacchetto": "T", "tipo": "porta", "larghezza_mm": 800, "altezza_mm": 2100, "quantita": 1}], pacchetti=[
+            {"codice": "T", "tipo": "tramezzo", "portante": False, "strati": s("Tramezzo", 100, "NUOVO")},
+            {"codice": "D", "tipo": "tramezzo", "portante": False, "demolito": True, "altezza_mm": 3000, "strati": s("Muro vecchio", 150, "VECCHIO")}])
+        est = ("EST", -300, -300, 0, 4300)
+        dopo = dis("due.dxf", [est, ("NUOVO", 3000, 0, 3100, 1600), ("NUOVO", 3000, 2400, 3100, 4000)])
+        prima = dis("due0.dxf", [est, ("VECCHIO", 3000, 0, 3150, 4000)], False)
+        o = lancia("quantita.py", dopo, r, "--prima", prima).stdout
+        # 1,6 x 2,40 + 1,6 x 3,60 = 9,60; sopra la porta 0,8 x (3,00 - 2,10) = 0,72. Contato una volta, non per ogni stanza.
+        self.assertRegex(o, r"Tramezzo +100 +3,20 +10,32 +1,03")
+        self.assertRegex(o, r"Muro vecchio +150 +4,00 +12,00 +1,80")
+        o = lancia("controlla_dxf.py", dopo, r, "--confronta", prima).stdout
+        self.assertIn("FERMARSI: D 'Muro vecchio' è da demolire", o)
+        self.assertRegex(o, r"ERRORE +alloggio per 2 persone: 24.0 m2 nelle stanze disegnate, minimo 28 m2")
+        self.assertRegex(o, r"AVVISO +A: tetto inclinato, altezza media 3.00 m, punto più basso 2.00 m, minimo 2.40 m")
+
+    def test_giunte_tra_pezzi_non_sono_spessori(self):
+        # Un tramezzo a T fatto di tre pezzi: i lati di contatto non sono facce.
+        d = ezdxf.new(units=4)
+        for x0, y0, x1, y1 in ((0, 0, 4000, 150), (1000, -60, 1150, 0), (1000, -2000, 1150, -900)):
+            d.modelspace().add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "T"})
+        d.saveas(self.f("giunte.dxf"))
+        r = self.regole("giunte.json", pacchetti=[{"codice": "T", "tipo": "tramezzo", "portante": False, "strati": [{"nome": "Tramezzo", "spessore_mm": 150, "layer": "T", "fonte": "x"}]}])
+        o = lancia("controlla_dxf.py", self.f("giunte.dxf"), r).stdout
+        self.assertNotIn("misurati 60", o)
+        self.assertRegex(o, r"OK +T 'Tramezzo' \(T\): 150 mm")
 
 
 if __name__ == "__main__":

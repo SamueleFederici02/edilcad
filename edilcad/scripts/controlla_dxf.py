@@ -463,10 +463,12 @@ def controlla_locali(doc, regole, k):
     try:
         from shapely.geometry import Polygon
         unary_union = unione_sicura
-        nomi = {s["layer"].lower() for p in regole["pacchetti"] for s in p["strati"] if s.get("layer")}
+        # Un muretto basso dentro una stanza non la divide: resta nella sua superficie.
+        nomi = {s["layer"].lower() for p in regole["pacchetti"] if (p.get("altezza_mm") or 9999) >= 2000 for s in p["strati"] if s.get("layer")}
         muri = unary_union([g for v in ingombri(doc, k, lambda n: n in nomi).values() for g, _ in v]).buffer(0)
     except ImportError:
         dico("NON VERIFICATO", "manca shapely: non controllato se i muri attraversano i locali", tipo=DISEGNO)
+    aree_ok = []
     for loc in conf["elenco"]:
         nome, tipo = loc["nome"], loc["tipo"]
         if loc.get("punto"):
@@ -480,6 +482,7 @@ def controlla_locali(doc, regole, k):
         v, (smin, hmin, fin) = trov[0], LOCALI[tipo]
         STANZE.append((nome, [tuple(q[:2]) for q in v]))
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))) / 2 * k * k / 1e6
+        aree_ok.append(area)
         c = (sum(a[0] for a in v) / len(v), sum(a[1] for a in v) / len(v))
         rag = 400 / k
         if muri is not None:
@@ -496,9 +499,13 @@ def controlla_locali(doc, regole, k):
         if loc.get("sottotetto") and sottotetto(loc, area, tipo, regole, c, rag, v, k):
             continue
         h = loc.get("altezza_mm")
+        if h is None and loc.get("piani_falda"):
+            altezza_tetto(loc, v, k, hmin, [(hmin, DM75.format("1"))] + locali_norme(regole, "altezza", tipo), c, rag)
         for m, r in locali_norme(regole, "altezza", tipo) if h is not None else []:
             dico("OK" if h >= m else "ERRORE", f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo locale {m/1000:.2f} m", c, rag, LEGGE, r)
-        if h is None:
+        if h is None and loc.get("piani_falda"):
+            pass
+        elif h is None:
             dico("NON VERIFICATO", f"{nome}: altezza non indicata", tipo=LEGGE, rif=DM75.format("1"))
         else:
             dico("OK" if h >= hmin else "ERRORE", f"{nome}: altezza dichiarata {h/1000:.2f} m, minimo {hmin/1000:.2f} m", c, rag, LEGGE, DM75.format("1"))
@@ -512,6 +519,29 @@ def controlla_locali(doc, regole, k):
                 dico("OK", f"{nome}: finestra o aspirazione meccanica dichiarata", c, rag, LEGGE, DM75.format("7"))
             else:
                 dico("NON VERIFICATO", f"{nome}: indicare una finestra o l'aspirazione meccanica", c, rag, LEGGE, DM75.format("7"))
+    controlla_abitanti(regole, aree_ok)
+
+
+def altezza_tetto(loc, v, k, hmin, minimi, c, rag):
+    """Stanza ordinaria con il tetto a vista: altezza media e punto più basso, dalle falde dichiarate."""
+    import quantita as Q
+    from shapely.geometry import Polygon
+    import numpy as np
+    pol = Polygon([(q[0] * k, q[1] * k) for q in v])
+    media = Q.altezza_vera(loc, pol, k)
+    basso = float(Q.altezze_falda(loc, np.array(pol.exterior.coords)[:, :2], k)[0].min())
+    for m, r in minimi:
+        liv = "OK" if basso >= m else "AVVISO" if media >= m else "ERRORE"
+        coda = "" if liv != "AVVISO" else ". La media basta, il punto più basso no: chiedere al Comune come si misura"
+        dico(liv, f"{loc['nome']}: tetto inclinato, altezza media {media/1000:.2f} m, punto più basso {basso/1000:.2f} m, minimo {m/1000:.2f} m{coda}", c, rag, LEGGE, r)
+
+
+def controlla_abitanti(regole, aree):
+    """DM 5/7/1975, art. 2: 14 m2 per i primi quattro abitanti, 10 per ognuno dei successivi."""
+    n = regole.get("abitanti")
+    if n and aree:
+        serve = 14 * min(n, 4) + 10 * max(0, n - 4)
+        dico("OK" if sum(aree) >= serve else "ERRORE", f"alloggio per {n} persone: {sum(aree):.1f} m2 nelle stanze disegnate, minimo {serve} m2", tipo=LEGGE, rif=DM75.format("2"))
 
 
 def lato_corto(v):
@@ -757,6 +787,59 @@ def controlla_quote(doc, k, tol):
     print(f"Quote lineari esaminate: {n}")
 
 
+def lati_uniti(doc, k, layer, segs):
+    """Muri disegnati a pezzi che si toccano: restituisce i lati del contorno unito, senza le giunte interne.
+    Una giunta non è una faccia: contarla fa misurare spessori che non esistono."""
+    try:
+        from shapely.geometry import Polygon
+        from shapely.strtree import STRtree
+    except ImportError:
+        return segs
+    pezzi, resto = [], []
+    for lay, e in espandi(doc.modelspace()):
+        if lay.lower() != layer or e.dxftype() == "HATCH":
+            continue
+        s, a, _ = geometria(e)
+        if e.dxftype() == "LWPOLYLINE" and not a and len(s) >= 3 and (e.closed or math.dist(s[0][:2], s[-1][2:]) * k < 1):
+            pol = Polygon([(x[0] * k, x[1] * k) for x in s])
+            # Un contorno largo più di 60 cm è un perimetro o una stanza, non un pezzo di muro.
+            if pol.is_valid and pol.area and pol.buffer(-300).is_empty:
+                pezzi.append((pol, s))
+                continue
+        resto += s
+    if len(pezzi) < 2:
+        return segs
+    pol = [q for q, _ in pezzi]
+    albero, vicini = STRtree(pol), {i: set() for i in range(len(pol))}
+    for i, q in enumerate(pol):
+        for j in albero.query(q):
+            if j > i:
+                comune = q.boundary.intersection(pol[j].boundary).length
+                sopra = q.intersection(pol[j]).area
+                # Contatto lungo un lato, senza sovrapposizione vera: i muri doppi restano visibili agli altri controlli.
+                if comune > 1 and sopra < 0.02 * min(q.area, pol[j].area):
+                    vicini[i].add(int(j)); vicini[int(j)].add(i)
+    visti = set()
+    for i in vicini:
+        if i in visti:
+            continue
+        gruppo, coda = set(), [i]
+        while coda:
+            n = coda.pop()
+            if n not in gruppo:
+                gruppo.add(n); coda += vicini[n] - gruppo
+        visti |= gruppo
+        if len(gruppo) == 1:
+            resto += pezzi[i][1]
+            continue
+        u = unione_sicura([pol[n] for n in gruppo]).simplify(0.5)
+        for g in getattr(u, "geoms", [u]):
+            for an in [g.exterior, *g.interiors]:
+                c = list(an.coords)
+                resto += [(a[0] / k, a[1] / k, b[0] / k, b[1] / k) for a, b in zip(c, c[1:])]
+    return resto
+
+
 def controlla_dxf(doc, regole, k):
     print(f"Unità: 1 = {k:g} mm")
     for nome, r in regole.get("layer", {}).items():
@@ -782,6 +865,8 @@ def controlla_dxf(doc, regole, k):
     attesi = {}
     mancano = []
     for p in regole["pacchetti"]:
+        if p.get("demolito"):
+            continue  # sta nel disegno dello stato di fatto
         senza = [s["nome"] for s in p["strati"] if not s.get("layer")]
         for s in p["strati"]:
             if s.get("layer") and s.get("spessore_mm") is not None:
@@ -804,15 +889,22 @@ def controlla_dxf(doc, regole, k):
         fonte = "; ".join(sorted({s.get("fonte") or "fonte non indicata" for _, s in voci}))
         testo = " o ".join(f"{p:g}" for p in previsti)
         segs, archi = per_layer.get(lay.lower(), ([], []))
+        segs = lati_uniti(doc, k, lay.lower(), segs)
         massimo = max(3 * previsti[-1], previsti[-1] + 200)
         buoni, diversi, soli = Counter(), {}, []
         # Dal punto medio al segmento, per evidenziare sulla pianta tutto il muro e non un punto solo.
         lato = {(round((a[0] + a[2]) / 2 * k), round((a[1] + a[3]) / 2 * k)): tuple(a) for a in segs}
         evidenzia = lambda gruppo: [lato[q] for q in ((round(g[1] * k), round(g[2] * k)) for g in gruppo) if q in lato]
         tutte = misura_segmenti(segs, k) + misura_archi(archi, k)
+        # Spessore più frequente sui lati lunghi: serve a riconoscere i pezzi corti anche quando è diverso dal previsto.
+        lunghi = Counter()
+        for d, _, _, l in tutte:
+            if d is not None and l > 3 * d:
+                lunghi[round(d)] += l
+        noti = [*previsti, *([lunghi.most_common(1)[0][0]] if lunghi else [])]
         for d, x, y, l in tutte:
             # Pezzo di muro più corto del suo spessore: si misura la sua lunghezza, non lo spessore, che è l'altro lato ed è giusto.
-            if d is not None and d < l and any(abs(p - l) <= tol for p in previsti) and sum(abs(l2 - d) <= tol and math.hypot(x2 - x, y2 - y) * k < l for _, x2, y2, l2 in tutte) >= 2:
+            if d is not None and d < l and any(abs(p - l) <= tol for p in noti) and sum(abs(l2 - d) <= tol and math.hypot(x2 - x, y2 - y) * k < l for _, x2, y2, l2 in tutte) >= 2:
                 continue
             if d is None or d > massimo:
                 # Le testate sono lunghe quanto lo spessore: un lato più lungo senza faccia opposta va segnalato.
@@ -1075,6 +1167,8 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
                 continue
             x, y = g.minimum_rotated_rectangle.exterior.coords.xy
             lati = sorted(math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) for i in (0, 1))
+            if lati[0] < 50 and lati[1] < 200:
+                continue  # scheggia alla giunta tra due pezzi, più piccola di un mattone
             if max(lati[1], 1) < 6000 and infissi0.intersection(g).length > 1.6 * lati[1]:
                 vani.append(lati[1])
                 continue
@@ -1098,6 +1192,16 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
     segnala(manca.intersection(b_tutto), "ERRORE", "elemento portante passato a un layer non portante, il muro non è cambiato")
     altri = [(g, d) for n in a if n not in portanti for g, d in a[n]]
     tolti = lambda l: unary_union(l).buffer(0).difference(b_tutto.buffer(5, join_style=2)).difference(a_port)
+    # Muri che le regole dichiarano da demolire: contano anche se nello stesso posto se ne disegna uno nuovo.
+    dichiarati = {s["layer"].lower() for p in regole["pacchetti"] if p.get("demolito") for s in p["strati"] if s.get("layer")}
+    for p in regole["pacchetti"]:
+        for s in p["strati"] if p.get("demolito") else []:
+            g = [q for q, d in a.get((s.get("layer") or "").lower(), []) if d >= 149.5]
+            if g:
+                u = max(g, key=lambda q: q.area)
+                c = u.representative_point()
+                dico("AVVISO", f"FERMARSI: {p['codice']} '{s['nome']}' è da demolire ed è spesso almeno 150 mm, potrebbe essere portante, vicino a ({c.x/k1:.3f}, {c.y/k1:.3f})", (c.x / k1, c.y / k1), 250 / k1, STRUTTURA, RIF_STRUTTURA)
+    altri = [(g, d) for n in a if n not in portanti for g, d in a[n] if n not in dichiarati or d < 149.5]
     spessi = tolti([g for g, d in altri if d >= 149.5])
     segnala(spessi, "AVVISO", "FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante")
     sottili = tolti([g for g, d in altri if d < 149.5]).difference(spessi)
@@ -1134,6 +1238,7 @@ def lettera(n):
 
 SEMPLICI = [
     (r"FERMARSI: elemento portante rimosso o ridotto: circa ([\d.]+) x ([\d.]+) m", "FERMARSI. Manca un elemento portante di circa {0} x {1} m."),
+    (r"FERMARSI: \S+ '(.+?)' è da demolire ed è spesso almeno 150 mm.*", "FERMARSI. Il muro '{0}' è da demolire ed è spesso almeno 15 cm: potrebbe essere portante. Prima di toccarlo serve lo strutturista."),
     (r"FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante: circa ([\d.]+) x ([\d.]+) m", "FERMARSI. Qui c'era un muro o un blocco spesso, circa {0} x {1} m, che nel nuovo disegno manca. Potrebbe essere portante."),
     (r"(\S+) '(.+?)' \((.+?)\): misurati ([\d.]+) mm, previsti ([\d. o]+) mm(?:, su \d+ lati \(circa ([\d.]+) m\))?", None),
     (r"\S+ '(.+?)' \(.+?\): risvolti accanto agli infissi, (.+?) mm", "{0}, risvolti accanto a finestre e porte: spessore {1} mm. È normale che siano più sottili del muro. Chiedere solo se il punto freddo attorno al telaio è stato verificato."),
@@ -1407,6 +1512,7 @@ def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=(), dati=None):
             pdf.savefig(stato["fig"])
             plt.close(stato["fig"])
         if dati:
+            pagina_zone(pdf, plt, dati, nota, doc, dati.get("k", 1.0))
             pagine_misure(pdf, plt, dati, regole, nota)
         if coperto:
             f = plt.figure(figsize=(11.69, 8.27))
@@ -1457,9 +1563,42 @@ def misure(doc, regole, k, prima):
         # quantita.py usa una sua copia di questo modulo: stesse zone e stessi layer divisi per colore.
         Q.C.ZONE.update(ZONE)
         Q.C.PER_COLORE.update(PER_COLORE)
-        return Q.per_report(doc, k, regole, prima)
+        return {**Q.per_report(doc, k, regole, prima), "k": k}
     except Exception as e:
         return {"errore": f"{type(e).__name__}: {e}"}
+
+
+def pagina_zone(pdf, plt, dati, nota, doc, k):
+    """Pianta con le stanze o zone misurate, numerate come nella tabella."""
+    zone = dati.get("zone") or []
+    if not zone:
+        return
+    f = plt.figure(figsize=(11.69, 8.27))
+    ax = f.add_axes([0.03, 0.06, 0.66, 0.84])
+    tinte = plt.get_cmap("tab20").colors
+    for lay, e in espandi(doc.modelspace()):
+        if re.search(r"testi|quot|cartigl|text|controllo-", lay, re.I):
+            continue
+        s, archi, _ = geometria(e)
+        for a in s:
+            ax.plot([a[0] * k, a[2] * k], [a[1] * k, a[3] * k], color="#777777", lw=0.5, zorder=1)
+    f.text(0.71, 0.885, "Zone misurate", fontsize=11, weight="bold")
+    from shapely.geometry import Polygon
+    for i, (n, c) in enumerate(zone):
+        ax.fill(*zip(*c), color=tinte[(2 * i + 1) % 20], alpha=0.75, zorder=2, lw=0)
+        ax.plot(*zip(*c), color="#444444", lw=0.6, zorder=3)
+        p = Polygon(c).representative_point()
+        ax.text(p.x, p.y, str(i + 1), fontsize=11, weight="bold", ha="center", va="center", zorder=4)
+        f.text(0.71, 0.85 - i * 0.026, f"{i + 1}   {n}", fontsize=9)
+    xs, ys = [q[0] for _, c in zone for q in c], [q[1] for _, c in zone for q in c]
+    ax.set_xlim(min(xs) - 900, max(xs) + 900)
+    ax.set_ylim(min(ys) - 900, max(ys) + 900)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    f.text(0.04, 0.94, "Cosa è stato misurato", fontsize=14, weight="bold")
+    f.text(0.04, 0.03, nota, fontsize=7.5)
+    pdf.savefig(f)
+    plt.close(f)
 
 
 def pagine_misure(pdf, plt, dati, regole, nota):
@@ -1506,7 +1645,7 @@ def pagine_misure(pdf, plt, dati, regole, nota):
         if s:
             vol = [a * h / 1000 if h else None for _, a, h, *_ in s]
             tabella("Stanze", [("Stanza", .04, 0, 40), ("Superficie m²", .44, 1, 12), ("Altezza m", .56, 1, 12), ("Volume m³", .68, 1, 12), ("Perimetro m", .80, 1, 12)],
-                    [(n, it(a), it(h / 1000 if h else None) + (" media" if m else ""), it(v), it(p)) for (n, a, h, p, m), v in zip(s, vol)],
+                    [(f"{i}. {n}", it(a), it(h / 1000 if h else None) + (" media" if m else ""), it(v), it(p)) for i, ((n, a, h, p, m), v) in enumerate(zip(s, vol), 1)],
                     ("Totale delle stanze indicate", it(sum(x[1] for x in s)), "", it(sum(vol)) if None not in vol else "", ""))
         nomi = {p["codice"]: p.get("descrizione") or p["codice"] for p in regole.get("pacchetti", [])}
         q = dati["righe"]
@@ -1522,7 +1661,7 @@ def pagine_misure(pdf, plt, dati, regole, nota):
                 conf.append((x["voce"], f"{it(sum(v))} {x['unita'].replace('2', '²').replace('3', '³')}", it(x["valore"]), f"{(sum(v) / x['valore'] - 1) * 100:+.0f}%", x.get("nota") or "Da chiarire"))
         if conf:
             tabella(f"Confronto con {regole.get('fonte_confronto') or 'il computo'}", [("Voce", .04, 0, 38), ("Dal disegno", .40, 1, 14), ("Documento", .50, 1, 12), ("Differenza", .60, 1, 10), ("Perché", .63, 0, 58)], conf)
-        note = (["Stanze con altezza media: il volume è superficie per altezza media, calcolata sulle parti oltre 1,80 m."] if any(x[4] for x in s) else []) + ["Misure prese dal disegno, senza sfridi, spallette e prezzi. Le altezze sono quelle dichiarate, non misurate sul posto."]
+        note = (["Altezza media: è calcolata su tutta la superficie e serve per il volume. Quella richiesta dalla legge conta solo le parti oltre 1,80 m ed è più alta."] if any(x[4] for x in s) else []) + ["Misure prese dal disegno, senza sfridi, spallette e prezzi. Le altezze sono quelle dichiarate, non misurate sul posto."]
         if dati.get("catastale"):
             note.append(f"Superficie catastale stimata: {it(dati['catastale'], 0)} m² (DPR 138/1998). Quella ufficiale è in visura.")
         if regole.get("nota_misure"):
