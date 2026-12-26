@@ -10,7 +10,8 @@ python3 scripts/controlla_dxf.py disegno.dxf regole.json --legge10 legge10.json 
 - Serve `pdftotext` e un PDF con testo selezionabile. Con una scansione, leggere le tabelle dall'immagine e farle confermare.
 - Estrae stratigrafie e tabelle progetto/limite, ricalcola somma degli strati e trasmittanza, e controlla che le caselle barrate corrispondano ai numeri.
 - `pacchetti` nel JSON è pronto per il file delle regole: mancano solo `layer`, `descrizione` leggibile e `portante`. Rileggere i valori sul PDF prima di usarli.
-- Provato su un solo programma di calcolo e sul modulo dell'Emilia-Romagna. Con altri formati, se escono 0 stratigrafie o 0 righe, leggere a mano: non vuol dire che la relazione sia vuota.
+- Provato su due formati: un modulo dell'Emilia-Romagna e le schede di Edilclima EC700. Con altri formati, se escono 0 stratigrafie o 0 righe, leggere a mano: non vuol dire che la relazione sia vuota.
+- Se il PDF contiene più edifici, lo script lo dice: sceglierne uno con `--edificio testo`. Lo stesso codice (M6) può indicare pareti diverse.
 - Una relazione può contenere più edifici o impianti e più categorie di intervento: guardare le pagine e dividere le righe.
 - In alcune tabelle la casella SI riguarda la condensa, non la trasmittanza: lo script lo scrive.
 - Se esiste una revisione, leggere entrambe e confrontare gli strati dello stesso muro. Chiedere quale è depositata.

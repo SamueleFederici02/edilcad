@@ -21,6 +21,9 @@ Il CSV si apre in Excel (separatore `;`, virgola decimale). Uscita 1 = ci sono r
 
 ## Computo
 
+- **Demolizioni:** `--prima stato-di-fatto.dxf`. Il volume si calcola solo se il vuoto corrisponde a un'apertura dichiarata, ed è quello della luce netta: per una cerchiatura il foro vero è più largo.
+- Se uno strato è disegnato con uno spessore diverso dal previsto, le quantità seguono il disegno e compare un avviso.
+- Prima di confrontare due computi allineare **altezze** e **regola dei vani**: di solito le differenze vengono da lì.
 - Ogni strato con un layer è **misurato**; gli altri sono stimati sullo strato misurato più vicino.
 - I muri si disegnano interrotti nei vani. Lo script misura i vani e li confronta con `aperture`: se coincidono aggiunge il muro sopra e sotto, altrimenti lo dice e non lo aggiunge.
 - `tipo`: `finestra`, `ingresso` (una faccia interna) o `porta` (due facce).

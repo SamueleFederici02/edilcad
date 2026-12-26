@@ -1,0 +1,322 @@
+{
+ "titolo": "Deposito operai: controllo del progetto",
+ "progetto": {
+  "nazione": {
+   "valore": "Italia",
+   "fonte": "documenti"
+  },
+  "comune": {
+   "valore": "Bricherasio",
+   "fonte": "Legge 10, pag. 120"
+  },
+  "provincia": {
+   "valore": "TO",
+   "fonte": "Legge 10"
+  },
+  "regione": {
+   "valore": "Piemonte",
+   "fonte": "dal Comune"
+  },
+  "destinazione_uso": {
+   "valore": "luogo di lavoro e servizio igienico pubblico",
+   "fonte": "verifica requisiti igienici"
+  },
+  "data_intervento": {
+   "valore": "2023-03",
+   "fonte": "tavole"
+  },
+  "piano": {
+   "valore": "terreno",
+   "fonte": "tavola 3/b"
+  },
+  "scala_originale": {
+   "valore": "1:100",
+   "fonte": "tavola 3/b"
+  }
+ },
+ "intervento": "ristrutturazione",
+ "intervento_energetico": "riqualificazione",
+ "zona_climatica": "E",
+ "ags_slv_g": null,
+ "norme_locali": [],
+ "layer_portanti": [
+  "PILASTRI",
+  "ESIST-MURO"
+ ],
+ "layer": {
+  "ESIST-MURO": {
+   "linea_mm": 0.5
+  },
+  "PILASTRI": {
+   "linea_mm": 0.5
+  },
+  "N-POROTON": {
+   "linea_mm": 0.5
+  },
+  "N-FORATO": {
+   "linea_mm": 0.35
+  },
+  "N-ISOLANTE": {
+   "linea_mm": 0.18
+  },
+  "N-TRAMEZZO": {
+   "linea_mm": 0.35
+  }
+ },
+ "tolleranza_mm": 2,
+ "pacchetti": [
+  {
+   "codice": "M1",
+   "descrizione": "Muro esistente in pietra e laterizio",
+   "tipo": "parete",
+   "portante": true,
+   "blocco": "esistente",
+   "esistente": true,
+   "altezza_mm": null,
+   "verifica_termica": false,
+   "spessore_totale_mm": 600,
+   "strati": [
+    {
+     "nome": "Muratura esistente intonacata",
+     "spessore_mm": 600,
+     "lambda": null,
+     "layer": "ESIST-MURO",
+     "fonte": "Legge 10, scheda M1, pag. 140 del PDF; tavola 2/b"
+    }
+   ]
+  },
+  {
+   "codice": "M1b",
+   "descrizione": "Spalla e pilastri a sud",
+   "tipo": "parete",
+   "portante": true,
+   "blocco": "esistente",
+   "esistente": true,
+   "altezza_mm": null,
+   "verifica_termica": false,
+   "spessore_totale_mm": 610,
+   "strati": [
+    {
+     "nome": "Muratura esistente intonacata",
+     "spessore_mm": 610,
+     "lambda": null,
+     "layer": "ESIST-MURO",
+     "fonte": "Tavola 2/b, quota 61"
+    }
+   ]
+  },
+  {
+   "codice": "M1c",
+   "descrizione": "Spalla a sud, tratto ingrossato",
+   "tipo": "parete",
+   "portante": true,
+   "blocco": "esistente",
+   "esistente": true,
+   "altezza_mm": null,
+   "verifica_termica": false,
+   "spessore_totale_mm": 710,
+   "strati": [
+    {
+     "nome": "Muratura esistente intonacata",
+     "spessore_mm": 710,
+     "lambda": null,
+     "layer": "ESIST-MURO",
+     "fonte": "Tavola 2/b, risega di 10 cm"
+    }
+   ]
+  },
+  {
+   "codice": "M6",
+   "descrizione": "Parete nuova isolata verso il magazzino",
+   "tipo": "parete",
+   "portante": false,
+   "altezza_mm": 2700,
+   "verifica_termica": true,
+   "spessore_totale_mm": 280,
+   "strati": [
+    {
+     "nome": "Intonaco interno",
+     "spessore_mm": 10,
+     "lambda": 0.8,
+     "layer": null,
+     "fonte": "Legge 10, scheda M6, pag. 142 del PDF"
+    },
+    {
+     "nome": "Blocco forato",
+     "spessore_mm": 150,
+     "lambda": 0.333,
+     "layer": "N-FORATO",
+     "fonte": "Legge 10, scheda M6, pag. 142 del PDF"
+    },
+    {
+     "nome": "EPS con grafite",
+     "spessore_mm": 120,
+     "lambda": 0.031,
+     "layer": "N-ISOLANTE",
+     "fonte": "Legge 10, scheda M6, pag. 142 del PDF"
+    }
+   ]
+  },
+  {
+   "codice": "P25",
+   "descrizione": "Parete nuova in Poroton tra magazzino e posti auto",
+   "tipo": "parete",
+   "portante": true,
+   "blocco": "semipieni",
+   "altezza_mm": 3080,
+   "verifica_termica": false,
+   "strati": [
+    {
+     "nome": "Poroton",
+     "spessore_mm": 250,
+     "lambda": null,
+     "layer": "N-POROTON",
+     "fonte": "Tavola strutture 5/b"
+    }
+   ]
+  },
+  {
+   "codice": "T1",
+   "descrizione": "Tramezzi nuovi",
+   "tipo": "tramezzo",
+   "portante": false,
+   "altezza_mm": 2700,
+   "verifica_termica": false,
+   "strati": [
+    {
+     "nome": "Tramezzo in forati",
+     "spessore_mm": 100,
+     "lambda": null,
+     "layer": "N-TRAMEZZO",
+     "fonte": "Quote della tavola 3/b (540 - 150 - 189 - 181 = 20 cm per due tramezzi)"
+    }
+   ]
+  }
+ ],
+ "locali": {
+  "layer": "LOCALI",
+  "elenco": [
+   {
+    "nome": "Servizio operai",
+    "tipo": "bagno",
+    "altezza_mm": 2700,
+    "finestre": [],
+    "ventilazione_meccanica": true
+   },
+   {
+    "nome": "Spogliatoio",
+    "tipo": "ripostiglio",
+    "altezza_mm": 2700
+   },
+   {
+    "nome": "Servizio pubblico",
+    "tipo": "bagno",
+    "altezza_mm": 2700,
+    "finestre": [],
+    "ventilazione_meccanica": true
+   },
+   {
+    "nome": "Magazzino",
+    "tipo": "ripostiglio",
+    "altezza_mm": 3080
+   }
+  ]
+ },
+ "porte": {
+  "layer_ingresso": "PORTE-ING",
+  "layer_interne": "PORTE-INT"
+ },
+ "aperture": [
+  {
+   "pacchetto": "T1",
+   "tipo": "porta",
+   "larghezza_mm": 650,
+   "altezza_mm": 2100,
+   "quantita": 1
+  },
+  {
+   "pacchetto": "M6",
+   "tipo": "porta",
+   "larghezza_mm": 800,
+   "altezza_mm": 2100,
+   "quantita": 1
+  },
+  {
+   "pacchetto": "M1",
+   "tipo": "ingresso",
+   "larghezza_mm": 950,
+   "altezza_mm": 2100,
+   "quantita": 1
+  }
+ ],
+ "domande": [
+  {
+   "titolo": "Porta del servizio pubblico",
+   "testo": "La quota scritta è 95 cm, ma il tratto disegnato misura 80. La tavola strutture e il computo riportano 90. Quale vale?",
+   "punti": [
+    [
+     1295,
+     -5800
+    ]
+   ]
+  },
+  {
+   "titolo": "Isolante della parete nuova",
+   "testo": "Disegno e computo: 14 cm. Legge 10: 12 cm. Quale vale?",
+   "punti": [
+    [
+     2610,
+     -900
+    ],
+    [
+     2610,
+     -4600
+    ]
+   ]
+  },
+  {
+   "titolo": "Spessore delle pareti in forati",
+   "testo": "Parete verso il magazzino: 15 cm nel disegno e nella Legge 10. Tramezzi: 10 cm nel disegno. Il computo prevede 12 cm per tutte.",
+   "punti": [
+    [
+     2465,
+     -2000
+    ],
+    [
+     1700,
+     -3540
+    ]
+   ]
+  },
+  {
+   "titolo": "Porta interna del servizio operai",
+   "testo": "Sulla tavola è disegnata larga circa 65 cm e non è quotata. Il computo prevede due porte interne da 90.",
+   "punti": [
+    [
+     1215,
+     -1550
+    ]
+   ]
+  },
+  {
+   "titolo": "Isolante del soffitto",
+   "testo": "Legge 10: 20 cm di lana di roccia sopra una volta in mattoni. Computo: 16 cm di lana di vetro su controsoffitto in cartongesso. La Legge 10 va aggiornata?",
+   "punti": [
+    [
+     1195,
+     -2850
+    ]
+   ]
+  },
+  {
+   "titolo": "Apertura nel muro portante",
+   "testo": "Il progetto strutturale c'è. Il telaio in acciaio però è HEA 100 sulla tavola e NP 200 nel computo. Quale vale?",
+   "punti": [
+    [
+     2150,
+     -5800
+    ]
+   ]
+  }
+ ]
+}

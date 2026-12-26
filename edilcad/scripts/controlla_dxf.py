@@ -843,7 +843,7 @@ def controlla_dxf(doc, regole, k):
             # Più isolante del previsto isola meglio: è da segnalare, non è un errore. Meno isolante resta un errore.
             piu = all(isolante(s) for _, s in voci) and min(g[0] for g in gruppo) > previsti[-1]
             liv, coda = ("AVVISO", ". Isolante più spesso del previsto") if piu else ("ERRORE", "")
-            if len(gruppo) <= 4:
+            if len(gruppo) == 1:
                 for d, x, y, l in gruppo:
                     dico(liv, f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f}){coda}", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia([(d, x, y, l)]))
                 continue
@@ -1123,6 +1123,10 @@ SEMPLICI = [
     (r"confronto: nessun elemento portante riconosciuto.*", "Nel disegno i muri portanti non sono distinti dagli altri: serve una pianta strutturale."),
     (r"(.+): non è indicato se (?:è portante|sono portanti)", "Non è indicato se sono portanti: {0}."),
     (r"strati senza layer, spessore non misurato nel disegno: (.+)", "Strati non disegnati, quindi non misurabili: {0}."),
+    (r"(.+?): portante, soglia o strato resistente non disponibili", "{0}: è portante, ma manca il tipo di muratura. Lo spessore minimo di legge non è controllato."),
+    (r"(.+?): manca ags_slv_g.*", "{0}: manca il valore sismico del terreno, lo spessore minimo per i terremoti non è controllato. Chiederlo allo strutturista."),
+    (r"\S+ '(.+?)' \(.+?\): nessun lato da ([\d.]+) mm trovato", "{0}: nel disegno nessun tratto ha lo spessore previsto di {1} mm."),
+    (r"layer (.+): spessori diversi insieme.*", "Sul layer {0} ci sono muri di spessore diverso: non si può dire se ognuno è al posto giusto."),
     (r"(\d+) oggetti sul layer 0", "{0} oggetti del disegno non assegnati a un layer."),
     (r"layer (.+): (\d+) oggetti con spessore di linea non DaLayer", "{1} linee del layer {0} hanno uno spessore impostato a mano."),
     (r"\S+ '(.+?)' \(.+?\): (?:più lati|lato di \d+ mm) senza faccia opposta.*", "Isolante o strato {0}: alcuni bordi non si riescono a misurare, guardarli a mano."),
@@ -1132,6 +1136,11 @@ SEMPLICI = [
 def semplice(testo, regole):
     """Frase per chi non usa il CAD: niente codici di layer né coordinate."""
     corto = re.split(r",? (?:per esempio |il più lungo )?vicino a \(", testo)[0]
+    # "M1: ..." diventa "Muro esistente: ..." se il pacchetto ha una descrizione.
+    m = re.match(r"(\S+): ", corto)
+    nome = next((p.get("descrizione") for p in regole.get("pacchetti", []) if m and p["codice"] == m[1]), None)
+    if nome:
+        corto = nome + corto[len(m[1]):]
     for modello, frase in SEMPLICI:
         m = re.match(modello, corto if frase is None or "{" in frase else testo)
         if not m:

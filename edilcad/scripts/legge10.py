@@ -17,7 +17,7 @@ NUM = r"-?\d{1,3}(?:\.\d{3})*(?:,\d+)?|-?\d+(?:,\d+)?"
 VERIFICA = re.compile(rf"^\s*(?:\d+\s+)?(.*?)\s{{2,}}({NUM}|-{{2,}})\s+({NUM}|-{{2,}})\s+\[(.)\]\s*NA\*?\s*\[(.)\]\s*SI\s*\[(.)\]\s*NO")
 # Grandezze per cui il valore di progetto deve stare sotto il limite, o sopra.
 SOTTO = r"trasmittanza|H.T\b|\bEP|EPH|energia primaria|trasmissione solare|Asol|scambio termico|Yie|periodica"
-SOPRA = r"rendimento|efficienza|riflettanza|\bCOP\b|\bEER\b|η"
+SOPRA = r"rendimento|efficienz[ae]|riflettanza|\bCOP\b|\bEER\b|η"
 
 
 def numero(t):
@@ -77,6 +77,72 @@ def strutture(testo, pagina, file):
     return out
 
 
+def strutture_edilclima(testo, pagina, file):
+    """Schede di Edilclima: "Descrizione della struttura: ...  Codice: M1", spessori in mm, colonne s / Cond. / R."""
+    out = []
+    schede = re.split(r"(?m)^(?=\s*Descrizione della struttura:)", testo)[1:]
+    for blocco in schede:
+        t = re.match(r"\s*Descrizione della struttura:\s*(.+?)\s{2,}Codice:\s*(\S+)", blocco)
+        if not t or "Stratigrafia:" not in blocco:
+            continue
+        testa, tabella = blocco.split("Stratigrafia:", 1)
+        def dopo(etichetta, dove=testa):
+            m = re.search(rf"(?m)^\s*{etichetta}\s+({NUM})\b", dove)
+            return numero(m[1]) if m else None
+        strati, rsi, rse, prima, libero = [], None, None, [], None
+        for r in tabella.splitlines()[1:]:
+            if "Legenda" in r:
+                break
+            sup = re.match(rf"\s*-\s+Resistenza superficiale (interna|esterna)\s+-\s+-\s+({NUM})", r)
+            m = re.match(rf"\s*(\d{{1,2}})\s+(?:([A-Za-zÀ-ù(].*?)\s{{2,}})?({NUM})\s+({NUM}|-)\s+({NUM}|-)(?:\s|$)", r)
+            if sup:
+                # La prima riga è il lato interno o esterno a seconda della scheda: conta l'etichetta.
+                rsi, rse = (numero(sup[2]), rse) if sup[1] == "interna" else (rsi, numero(sup[2]))
+                if strati:
+                    libero = None
+            elif m:
+                # Se la descrizione va a capo, la riga con i numeri non la contiene: sta sopra e sotto.
+                strati.append({"nome": m[2] or " ".join(prima), "spessore_mm": numero(m[3]), "resistenza": numero(m[5]) if m[5] != "-" else 0.0 if numero(m[3]) == 0 else None,
+                               "lambda": numero(m[4]) if m[4] != "-" else None})
+                libero, prima = (None if m[2] else strati[-1]), []
+            elif re.search(r"[A-Za-z<>%]", r) and not re.match(r"\s*N\.\s", r):
+                if libero:
+                    libero["nome"] = f"{libero['nome']} {r.strip()}"
+                    libero = None
+                else:
+                    prima.append(r.strip())
+        out.append({"nome": f"{t[2]} {re.sub(r'\s+', ' ', t[1])}", "codice": t[2], "strati": strati, "spessore_totale_mm": dopo("Spessore") or 0.0, "u": dopo("Trasmittanza termica"),
+                    "rsi": rsi, "rse": rse, "pagina": pagina, "file": file})
+    return out
+
+
+def verifiche_edilclima(testo, pagina, file, stato):
+    """Righe "codice  descrizione  valore  limite  Positiva" e coppie progetto / limite di H'T."""
+    out = []
+    def riga(voce, v, l, verso, barrato):
+        out.append({"voce": voce, "sezione": stato.get("tabella", ""), "parte": stato.get("edificio", ""), "valore": v, "limite": l, "verso": verso, "casella": "limite", "barrato": barrato,
+                    "torna": None if verso is None else (v <= l if verso == "max" else v >= l), "pagina": pagina, "file": file})
+    for r in testo.splitlines():
+        t = re.match(r"\s*(?:[a-z](?:\.\d+)?\)\s+)?(Caratteristiche .+|Trasmittanza termica dei .+|Fattore di .+|Efficienze medie .+|Coefficiente medio globale .+)$", r)
+        if t:
+            stato["tabella"], stato["ht"] = re.sub(r"\s+", " ", t[1].strip()), None
+        m = re.match(rf"\s*(\S.*?)\s{{2,}}(\S.*?)\s{{2,}}({NUM})\s+({NUM})\s+(Positiva|Negativa)\s*$", r)
+        if m:
+            tab = stato.get("tabella", "")
+            verso = "max" if re.search(SOTTO + "|Caratteristiche termiche", tab, re.I) else "min" if re.search(SOPRA, tab, re.I) else None
+            riga(f"{m[1]} {m[2]}", numero(m[3]), numero(m[4]), verso, "SI" if m[5] == "Positiva" else "NO")
+        p = re.search(rf"Valore di progetto H.T\s+({NUM})", r)
+        l = re.search(rf"Valore limite .*H.T,L\s+({NUM})", r)
+        if p:
+            stato["ht"] = numero(p[1])
+        elif l and stato.get("ht") is not None:
+            stato["ht"] = (stato["ht"], numero(l[1]))
+        elif isinstance(stato.get("ht"), tuple) and (m := re.search(r"Verifica.*\b(Positiva|Negativa)\s*$", r)):
+            riga("H'T", *stato["ht"], "max", "SI" if m[1] == "Positiva" else "NO")
+            stato["ht"] = None
+    return out
+
+
 def verifiche(testo, pagina, file, stato):
     out = []
     for r in testo.splitlines():
@@ -113,8 +179,17 @@ def verifiche(testo, pagina, file, stato):
 def leggi(pdf):
     nome, st, vf, stato = os.path.basename(pdf), [], [], {}
     for n, t in enumerate(pagine(pdf), 1):
-        st += strutture(t, n, nome)
-        vf += verifiche(t, n, nome, stato)
+        # Un solo PDF può contenere più relazioni: ognuna comincia con "EDIFICIO : nome".
+        m = re.search(r"(?m)^\s*EDIFICIO\s*:\s*(\S.*?)\s*$", t)
+        if m:
+            stato["edificio"] = m[1]
+        nuove = strutture(t, n, nome) + strutture_edilclima(t, n, nome)
+        for s in nuove:
+            s["edificio"] = stato.get("edificio")
+        st += nuove
+        for v in verifiche(t, n, nome, stato) + verifiche_edilclima(t, n, nome, stato):
+            v["edificio"] = stato.get("edificio")
+            vf.append(v)
     return st, vf
 
 
@@ -124,7 +199,7 @@ def pacchetto(s):
     testo = s["nome"].lower()
     tipo = "copertura" if re.search(r"copert|tetto|falda|^c\d", testo) else "pavimento" if re.search(r"solaio|pavim", testo) else "parete"
     return {"codice": s["codice"], "descrizione": s["nome"], "tipo": tipo, "portante": None, "spessore_totale_mm": s["spessore_totale_mm"], "fonte": fonte,
-            "verso_riscaldato": s.get("rse") == 0.13 and s.get("rsi") == 0.13, "strati": [{**x, "lambda": None, "layer": None, "fonte": fonte} for x in s["strati"]]}
+            "verso_riscaldato": s.get("rse") == 0.13 and s.get("rsi") == 0.13, "strati": [{"lambda": None, **x, "layer": None, "fonte": fonte} for x in s["strati"]]}
 
 
 def coerenza(s):
@@ -165,12 +240,20 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("pdf", nargs="+")
     a.add_argument("--json", metavar="FILE", help="salva strutture, verifiche e pacchetti pronti per le regole")
+    a.add_argument("--edificio", metavar="TESTO", help="tiene solo le relazioni di un edificio, se il PDF ne contiene più di una")
     o = a.parse_args()
     st, vf = [], []
     for f in o.pdf:
         s, v = leggi(f)
+        edifici = list(dict.fromkeys(x["edificio"] for x in s + v if x["edificio"]))
+        if o.edificio:
+            s, v = ([x for x in e if o.edificio.lower() in (x["edificio"] or "").lower()] for e in (s, v))
         st, vf = st + s, vf + v
         print(f"{os.path.basename(f)}: {len(s)} stratigrafie, {len(v)} righe di verifica")
+        if len(edifici) > 1 and not o.edificio:
+            print(f"  ATTENZIONE: più edifici nello stesso PDF ({'; '.join(edifici)}). Sceglierne uno con --edificio: gli stessi codici possono indicare pareti diverse")
+        if not s and not o.edificio:
+            print("  NON VERIFICATO: nessuna stratigrafia riconosciuta. Il formato della relazione non è tra quelli noti: leggerla a mano, non significa che manchi")
     print("\nSTRATIGRAFIE")
     for s in st:
         print(f"  {s['nome']}  (pag. {s['pagina']}, U {s['u']}, totale {s['spessore_totale_mm'] / 10:.1f} cm)")

@@ -1,0 +1,16 @@
+﻿Pacchetto;Strato;Spessore mm;Lunghezza m;Superficie m2;Volume m3;Fonte;Origine
+M6;Blocco forato;150,0;4,70;13,17;1,976;Legge 10, scheda M6, pag. 142 del PDF;misurato
+M6;EPS con grafite;140,0;4,70;13,17;1,844;Legge 10, scheda M6, pag. 142 del PDF;misurato
+P25;Poroton;250,0;5,50;16,94;4,235;Tavola strutture 5/b;misurato
+T1;Tramezzo in forati;100,0;4,13;11,54;1,154;Quote della tavola 3/b (540 - 150 - 189 - 181 = 20 cm per due tramezzi);misurato
+LOCALI;Pareti interne da intonacare o tinteggiare;;;119,27;;perimetro locali x altezza - aperture;misurato
+ESIST-MURO;Demolizione muratura;;;;1,360;confronto prima e dopo;misurato
+ATTENZIONE;"ESIST-MURO: disegnato in parte con linee, archi o curve; agli angoli la quantità è approssimata"
+ATTENZIONE;M1: altezza non indicata, quantità non calcolate
+ATTENZIONE;"ESIST-MURO: disegnato in parte con linee, archi o curve; agli angoli la quantità è approssimata"
+ATTENZIONE;M1b: altezza non indicata, quantità non calcolate
+ATTENZIONE;"ESIST-MURO: disegnato in parte con linee, archi o curve; agli angoli la quantità è approssimata"
+ATTENZIONE;M1c: altezza non indicata, quantità non calcolate
+ATTENZIONE;M6 EPS con grafite: disegnato spesso 140 mm, previsti 120. Quantità calcolate sul disegno: chiarire quale spessore vale
+ATTENZIONE;"ESIST-MURO: disegnato in parte con linee, archi o curve; agli angoli la quantità è approssimata"
+ATTENZIONE;"ESIST-MURO: disegnato in parte con linee, archi o curve; agli angoli la quantità è approssimata"

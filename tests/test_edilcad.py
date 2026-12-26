@@ -230,6 +230,30 @@ class Prove(unittest.TestCase):
                               "7.2   Rendimento dei generatori\n  Caldaia   106,10    92,76   [_]NA* [X]SI [_]NO\n", 1, "x.pdf", {})
         self.assertEqual([legge10.esito(x)[0] for x in v], ["OK", "ERRORE", "OK"])
 
+    def test_legge10_edilclima(self):
+        import legge10
+        t = ("Descrizione della struttura: Parete nuova                         Codice: M6\n Trasmittanza termica            0,186    W/m2K\n Spessore                          280    mm\nStratigrafia:\n"
+             " N.     Descrizione strato             s        Cond.       R       M.V.\n  -     Resistenza superficiale interna    -           -   0,130          -\n"
+             "  1     Intonaco                       10,00     0,8000      0,013    1600\n        Polistirene estruso (60 mm < sp\n  2                                   120,00     0,0250      4,800      20\n        < 120 mm)\n"
+             "  3     Blocco forato                 150,00     0,4000      0,375     760\n  -     Resistenza superficiale esterna    -           -   0,071          -\nLegenda simboli\n")
+        s = legge10.strutture_edilclima(t, 1, "x.pdf")[0]
+        self.assertEqual([(x["nome"], x["spessore_mm"]) for x in s["strati"]], [("Intonaco", 10), ("Polistirene estruso (60 mm < sp < 120 mm)", 120), ("Blocco forato", 150)])
+        self.assertEqual([l for l, _ in legge10.coerenza(s)], ["OK", "OK"])
+        v = legge10.verifiche_edilclima(" Caratteristiche termiche dei componenti opachi\n   M6     Parete nuova      0,300     0,280     Positiva\n b.1)  Efficienze medie stagionali\n   Zona    Riscaldamento    85,4    83,0    Positiva\n", 1, "x.pdf", {})
+        self.assertEqual([legge10.esito(x)[0] for x in v], ["ERRORE", "OK"])
+
+    def test_esempio_pubblico_controllo_e_quantita(self):
+        d = os.path.join(os.path.dirname(__file__), "..", "esempi", "deposito-bricherasio")
+        f = lambda n: os.path.join(d, n)
+        o = lancia("controlla_dxf.py", f("progetto.dxf"), f("regole.json"), "--confronta", f("stato-di-fatto.dxf"), "--legge10", f("legge10.json")).stdout
+        self.assertIn("FERMARSI", o)
+        self.assertIn("misurati 140.0 mm, previsti 120", o)
+        self.assertIn("Totale: 28 OK, 2 ERRORE, 2 AVVISO, 9 NON VERIFICATO", o)
+        q = lancia("quantita.py", f("progetto.dxf"), f("regole.json"), "--prima", f("stato-di-fatto.dxf")).stdout
+        # Isolante disegnato 14 cm invece di 12: i metri quadri sono quelli della parete, 13,17.
+        self.assertRegex(q, r"EPS con grafite +140 +4,70 +13,17")
+        self.assertIn("1.36 m3", q)
+
     def test_dwg_finto_rifiutato_e_copertura(self):
         with open(self.f("finto.dwg"), "wb") as f:
             f.write(b"non sono un dwg")

@@ -57,6 +57,43 @@ def materiale(doc, k, layer):
     return u.buffer(0)
 
 
+def spessore_reale(mat):
+    """Spessore medio in mm delle strisce disegnate, da area e perimetro. Vale per tratti dritti o ad angolo retto."""
+    a = l = 0.0
+    for g in getattr(mat, "geoms", [mat]):
+        if g.is_empty:
+            continue
+        m = g.length / 2
+        # Striscia aperta: area = t * L e mezzo perimetro = t + L. Anello: mezzo perimetro = L.
+        t = g.area / m if g.interiors else (m - math.sqrt(max(0.0, m * m - 4 * g.area))) / 2
+        a, l = a + g.area, l + g.area / t
+    return a / l if l else None
+
+
+def demolizioni(prima, doc, k, reg, righe):
+    """Muri presenti prima e assenti dopo. Il volume si calcola solo se il vuoto corrisponde a un'apertura dichiarata."""
+    print("\nDEMOLIZIONI")
+    trovate = 0
+    for lay in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer")):
+        tolto = materiale(prima, k, lay).difference(materiale(doc, k, lay).buffer(2, join_style=2)).buffer(-5, join_style=2).buffer(5, join_style=2)
+        codici = {p["codice"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer") == lay}
+        for g in getattr(tolto, "geoms", [tolto]):
+            if g.is_empty or g.area < 1e4:
+                continue
+            trovate += 1
+            b = g.bounds
+            ap = [a for a in reg.get("aperture", []) if a.get("pacchetto") in codici and min(abs(a["larghezza_mm"] - (b[2] - b[0])), abs(a["larghezza_mm"] - (b[3] - b[1]))) <= 20]
+            misure = f"{lay}: {(b[2]-b[0])/1000:.2f} x {(b[3]-b[1])/1000:.2f} m in pianta, area {g.area/1e6:.2f} m2"
+            if len({a["altezza_mm"] for a in ap}) == 1:
+                h = ap[0]["altezza_mm"]
+                print(f"  {misure}, alta {h/1000:.2f} m: {g.area*h/1e9:.2f} m3")
+                righe.append((lay, "Demolizione muratura", None, None, None, g.area * h / 1e9, "confronto prima e dopo", "misurato"))
+            else:
+                avviso(f"demolizione {misure}: altezza non nota, volume non calcolato")
+    if not trovate:
+        print("  nessuna trovata sui layer dei pacchetti")
+
+
 def vani(mat, spessore, massimo=4000):
     """Aperture misurate: testate dello stesso muro, allineate, che si guardano attraverso un vuoto."""
     teste = []
@@ -166,7 +203,7 @@ def superfici(doc, k, reg, muri):
     return perim
 
 
-def computo(doc, k, reg, perim):
+def computo(doc, k, reg, perim, prima=None):
     righe = []
     print("\nCOMPUTO")
     decl = reg.get("aperture", [])
@@ -195,6 +232,13 @@ def computo(doc, k, reg, perim):
             continue
         if not combac:
             avviso(f"{p['codice']}: aperture dichiarate {dich or 'nessuna'} diverse da quelle misurate {trov or 'nessuna'}: parti sopra e sotto i vani NON calcolate")
+        reali = {}
+        for s, m in mis:
+            t = spessore_reale(m)
+            storto = t and abs(t - s["spessore_mm"]) > max(5, 0.05 * s["spessore_mm"]) and sum(1 for q in reg["pacchetti"] for x in q["strati"] if x.get("layer") == s["layer"]) == 1
+            reali[id(s)] = t if storto else s["spessore_mm"]
+            if storto:
+                avviso(f"{p['codice']} {s['nome']}: disegnato spesso {t:.0f} mm, previsti {s['spessore_mm']:g}. Quantità calcolate sul disegno: chiarire quale spessore vale")
         # Il muro disegnato si ferma ai vani: si aggiunge ciò che sta sopra e sotto l'apertura.
         extra = sum(a["larghezza_mm"] * max(0, h - a["altezza_mm"]) * a.get("quantita", 1) for a in d) / 1e6 if combac else 0.0
         for s in p["strati"]:
@@ -207,9 +251,10 @@ def computo(doc, k, reg, perim):
                 continue
             if m is None and "intonaco interno" in s["nome"].lower() and perim:
                 continue
-            lung = mv.area / sv["spessore_mm"] / 1000
+            lung = mv.area / reali[id(sv)] / 1000
+            sp = reali[id(s)] if m is not None else s["spessore_mm"]
             sup = lung * h / 1000 + extra
-            righe.append((p["codice"], s["nome"], s["spessore_mm"], lung, sup, sup * s["spessore_mm"] / 1000, s.get("fonte") or "",
+            righe.append((p["codice"], s["nome"], sp, lung, sup, sup * sp / 1000, s.get("fonte") or "",
                           "misurato" if m is not None else f"stimato su {sv['nome']}"))
     if perim:
         lato = {"finestra": 1, "ingresso": 1, "porta": 2}
@@ -218,6 +263,8 @@ def computo(doc, k, reg, perim):
             righe.append(("LOCALI", "Pareti interne da intonacare o tinteggiare", None, None, perim - tolto, None, "perimetro locali x altezza - aperture", "misurato"))
         else:
             righe.append(("LOCALI", "Pareti interne, LORDE (aperture non tolte)", None, None, perim, None, "perimetro locali x altezza", "misurato"))
+    if prima:
+        demolizioni(prima, doc, k, reg, righe)
     f = lambda x, n=2: "" if x is None else f"{x:.{n}f}".replace(".", ",")
     print(f"\n  {'Voce':<8}{'Strato':<44}{'mm':>6}{'m':>9}{'m2':>9}{'m3':>8}  origine")
     for c, n, sp, l, a, vol, fo, o in righe:
@@ -230,6 +277,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("dxf"); a.add_argument("regole"); a.add_argument("--csv"); a.add_argument("--unita", choices=["mm", "cm", "m"])
     a.add_argument("--zona", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="considera solo questo riquadro, in unità del disegno")
+    a.add_argument("--prima", metavar="DXF", help="disegno dello stato di fatto, stessa unità e posizione: aggiunge le demolizioni")
     o = a.parse_args()
     if o.csv and os.path.realpath(o.csv) in map(os.path.realpath, (o.dxf, o.regole)):
         a.error("il file di uscita non può sostituire un file di partenza")
@@ -247,7 +295,12 @@ def main():
     muri = [materiale(doc, k, x) for x in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer"))]
     avvisi.clear()
     perim = superfici(doc, k, reg, muri)
-    righe, f = computo(doc, k, reg, perim)
+    prima = None
+    if o.prima:
+        prima = ezdxf.readfile(C.in_dxf(o.prima))
+        if o.zona:
+            C.ZONE[id(prima)] = C.riquadro(o.zona)
+    righe, f = computo(doc, k, reg, perim, prima)
     if o.csv:
         with open(o.csv, "w", newline="", encoding="utf-8-sig") as fp:
             w = csv.writer(fp, delimiter=";")

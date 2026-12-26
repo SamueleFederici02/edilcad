@@ -2,9 +2,11 @@
 
 Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, con il programma CAD che usi già.
 
-> **Versione sperimentale.** Provata su disegni e scansioni inventati e, per disegno e salvataggio, dentro CADCraft su Windows, sia dalla finestra sia via MCP. Provata anche su un caso reale: ricalco di un vecchio foglio confrontato con il rilievo, demolizioni, isolanti, altezze di un sottotetto e superfici su DWG di studio. Un solo caso non basta a garantire i risultati. Non certifica la conformità alla legge e non sostituisce un tecnico abilitato. **Non usarla per decidere se un muro o un pilastro si può togliere.**
+> **Versione sperimentale.** Provata su disegni e scansioni inventati e, per disegno e salvataggio, dentro CADCraft su Windows, sia dalla finestra sia via MCP. Provata anche su due casi reali: un sottotetto (ricalco di un vecchio foglio, demolizioni, isolanti, altezze e superfici su DWG di studio) e un [piccolo edificio pubblico](esempi/deposito-bricherasio/README.md), dai documenti alle quantità confrontate con il computo. Due casi non bastano a garantire i risultati. Non certifica la conformità alla legge e non sostituisce un tecnico abilitato. **Non usarla per decidere se un muro o un pilastro si può togliere.**
 
-![Report di esempio](esempi/report.png)
+![Punti da chiarire su un progetto pubblico reale](esempi/deposito-bricherasio/domande.png)
+
+*Prova completa su un progetto pubblico del Comune di Bricherasio, dai documenti alle quantità: [metodo, risultati e limiti](esempi/deposito-bricherasio/README.md). Dati CC BY 4.0.*
 
 ## Cosa fa
 
@@ -13,7 +15,7 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 - **Ferma le modifiche alle strutture:** confronta il disegno prima e dopo e segnala muri portanti e pilastri tolti o ridotti.
 - **Ricalca una planimetria** da PDF o immagine, riconosce muri, porte e finestre e la sovrappone al foglio per trovare ciò che manca.
 - **Verifica** altezze, superfici, porte e rapporti aeroilluminanti.
-- **Calcola** superficie calpestabile, stima catastale e quantità.
+- **Calcola** superficie calpestabile, stima catastale, quantità e demolizioni.
 
 - **Prepara una tavola con le domande** per il tecnico, numerate direttamente sulla pianta.
 
@@ -57,7 +59,7 @@ Per usare gli script da soli:
 pip install -r requirements.txt
 python edilcad/scripts/controlla_dxf.py esempi/casa-con-errori.dxf esempi/casa-con-errori.json --pdf report.pdf
 python edilcad/scripts/controlla_dxf.py dopo.dxf regole.json --confronta prima.dxf
-python edilcad/scripts/quantita.py disegno.dxf regole.json --csv computo.csv
+python edilcad/scripts/quantita.py disegno.dxf regole.json --prima stato-di-fatto.dxf --csv computo.csv
 python edilcad/scripts/controlla_dxf.py disegno.dxf regole.json --domande domande.pdf
 python edilcad/scripts/converti_dwg.py disegno.dwg
 python edilcad/scripts/legge10.py relazione.pdf --json legge10.json
@@ -75,7 +77,7 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 - Il ricalco automatico riconosce solo muri orizzontali e verticali; porte e finestre dei fogli disegnati a mano vanno inserite a mano.
 - Quali muri sono portanti non si può sapere da un disegno. `indizi_portanti.py` confronta più piani e dà solo indizi, mai una conferma.
 - I risvolti accanto agli infissi si riconoscono solo se finestre e porte sono su un layer con un nome riconoscibile (per esempio "serramenti" o "infissi"). Un tratto di parete troppo sottile, lungo meno di 40 cm e attaccato a una finestra, esce come "non verificato" e non come errore.
-- Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, un formato provato finora). Non rifà il calcolo.
+- Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, due formati provati finora: Edilclima e un modulo dell'Emilia-Romagna). Non rifà il calcolo.
 - Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.
 - Se il report non segnala nulla, non significa che il progetto sia a norma. L'ultima pagina elenca cosa è stato controllato e cosa no.
 
@@ -85,7 +87,7 @@ Servono soprattutto prove su casi reali e regole di altri Comuni, sempre con art
 
 ## Licenza
 
-Copyright (C) 2026 SamueleFederici02. [AGPL-3.0](LICENSE): chi distribuisce una versione modificata, o la offre come servizio in rete, deve renderne disponibile il codice con la stessa licenza. Fornita senza alcuna garanzia.
+La cartella `esempi/deposito-bricherasio` è CC BY 4.0, con dati del Comune di Bricherasio. Per tutto il resto: Copyright (C) 2026 SamueleFederici02. [AGPL-3.0](LICENSE): chi distribuisce una versione modificata, o la offre come servizio in rete, deve renderne disponibile il codice con la stessa licenza. Fornita senza alcuna garanzia.
 
 ## Crediti
 

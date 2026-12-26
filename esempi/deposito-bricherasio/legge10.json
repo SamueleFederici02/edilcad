@@ -1,0 +1,652 @@
+{
+ "strutture": [
+  {
+   "nome": "M1 Parete esterna 60",
+   "codice": "M1",
+   "strati": [
+    {
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    },
+    {
+     "nome": "Mur.mista (pietra-later.) pareti esterne (um. 1.5%)",
+     "spessore_mm": 570.0,
+     "resistenza": 0.317,
+     "lambda": 1.8
+    },
+    {
+     "nome": "Intonaco di calce e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    }
+   ],
+   "spessore_totale_mm": 600.0,
+   "u": 1.8,
+   "rsi": 0.13,
+   "rse": 0.071,
+   "pagina": 140,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "nome": "M3 Parete esterna 65",
+   "codice": "M3",
+   "strati": [
+    {
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    },
+    {
+     "nome": "Mur.mista (pietra-later.) pareti esterne (um. 1.5%)",
+     "spessore_mm": 620.0,
+     "resistenza": 0.344,
+     "lambda": 1.8
+    },
+    {
+     "nome": "Intonaco di calce e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    }
+   ],
+   "spessore_totale_mm": 650.0,
+   "u": 1.714,
+   "rsi": 0.13,
+   "rse": 0.071,
+   "pagina": 141,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "nome": "M6 Parete nuova",
+   "codice": "M6",
+   "strati": [
+    {
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 10.0,
+     "resistenza": 0.013,
+     "lambda": 0.8
+    },
+    {
+     "nome": "Blocco forato",
+     "spessore_mm": 150.0,
+     "resistenza": 0.45,
+     "lambda": 0.333
+    },
+    {
+     "nome": "Polistirene espanso sinterizzato (alla grafite)",
+     "spessore_mm": 120.0,
+     "resistenza": 3.871,
+     "lambda": 0.031
+    }
+   ],
+   "spessore_totale_mm": 280.0,
+   "u": 0.22,
+   "rsi": 0.13,
+   "rse": 0.071,
+   "pagina": 142,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "nome": "M7 Parete verso altri edifici",
+   "codice": "M7",
+   "strati": [
+    {
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    },
+    {
+     "nome": "Mur.mista (pietra-later.) pareti esterne (um. 1.5%)",
+     "spessore_mm": 570.0,
+     "resistenza": 0.317,
+     "lambda": 1.8
+    },
+    {
+     "nome": "Intonaco di calce e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    }
+   ],
+   "spessore_totale_mm": 600.0,
+   "u": 1.628,
+   "rsi": 0.13,
+   "rse": 0.13,
+   "pagina": 143,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "nome": "M9 Porta esterna nuova",
+   "codice": "M9",
+   "strati": [
+    {
+     "nome": "Legno di abete flusso perpend. alle fibre",
+     "spessore_mm": 10.0,
+     "resistenza": 0.083,
+     "lambda": 0.12
+    },
+    {
+     "nome": "Barriera vapore in fogli di P.V.C.",
+     "spessore_mm": 1.0,
+     "resistenza": 0.006,
+     "lambda": 0.16
+    },
+    {
+     "nome": "Poliuretano espanso in fabbrica fra lamiere sigillate",
+     "spessore_mm": 15.0,
+     "resistenza": 0.625,
+     "lambda": 0.024
+    },
+    {
+     "nome": "Legno di abete flusso perpend. alle fibre",
+     "spessore_mm": 10.0,
+     "resistenza": 0.083,
+     "lambda": 0.12
+    }
+   ],
+   "spessore_totale_mm": 36.0,
+   "u": 1.001,
+   "rsi": 0.13,
+   "rse": 0.071,
+   "pagina": 144,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "nome": "P2 Pavimento su vespaio (igloo)",
+   "codice": "P2",
+   "strati": [
+    {
+     "nome": "Piastrelle in ceramica (piastrelle)",
+     "spessore_mm": 10.0,
+     "resistenza": 0.008,
+     "lambda": 1.3
+    },
+    {
+     "nome": "LecaMix Fast",
+     "spessore_mm": 40.0,
+     "resistenza": 0.137,
+     "lambda": 0.291
+    },
+    {
+     "nome": "Polistirene espanso estruso con pelle (60 mm < sp < 120 mm)",
+     "spessore_mm": 100.0,
+     "resistenza": 2.857,
+     "lambda": 0.035
+    },
+    {
+     "nome": "C.l.s. di sabbia e ghiaia (pareti esterne)",
+     "spessore_mm": 80.0,
+     "resistenza": 0.063,
+     "lambda": 1.26
+    },
+    {
+     "nome": "Intercapedine non ventilata Av<500 mm²/m",
+     "spessore_mm": 150.0,
+     "resistenza": 0.223,
+     "lambda": 0.6742
+    },
+    {
+     "nome": "Sottofondo di cemento magro",
+     "spessore_mm": 50.0,
+     "resistenza": 0.071,
+     "lambda": 0.7
+    }
+   ],
+   "spessore_totale_mm": 430.0,
+   "u": 0.28,
+   "rsi": 0.17,
+   "rse": 0.04,
+   "pagina": 145,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "nome": "S2 Solaio sottotetto",
+   "codice": "S2",
+   "strati": [
+    {
+     "nome": "Pannello in lana di roccia - standard (solai, esclusi i pavimenti)",
+     "spessore_mm": 100.0,
+     "resistenza": 2.941,
+     "lambda": 0.034
+    },
+    {
+     "nome": "Pannello in lana di roccia - standard (solai, esclusi i pavimenti)",
+     "spessore_mm": 100.0,
+     "resistenza": 2.941,
+     "lambda": 0.034
+    },
+    {
+     "nome": "C.l.s. di sabbia e ghiaia (pareti interne)",
+     "spessore_mm": 40.0,
+     "resistenza": 0.021,
+     "lambda": 1.91
+    },
+    {
+     "nome": "Volta in mattoni",
+     "spessore_mm": 120.0,
+     "resistenza": 0.133,
+     "lambda": 0.9
+    },
+    {
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "lambda": 0.8
+    }
+   ],
+   "spessore_totale_mm": 375.0,
+   "u": 0.16,
+   "rsi": 0.1,
+   "rse": 0.1,
+   "pagina": 147,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  }
+ ],
+ "verifiche": [
+  {
+   "voce": "M6 Parete nuova",
+   "sezione": "Caratteristiche termiche dei componenti opachi dell’involucro edilizio",
+   "parte": "Edificio operai",
+   "valore": 0.22,
+   "limite": 0.28,
+   "verso": "max",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 126,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "voce": "P2 Pavimento su vespaio (igloo)",
+   "sezione": "Caratteristiche termiche dei componenti opachi dell’involucro edilizio",
+   "parte": "Edificio operai",
+   "valore": 0.194,
+   "limite": 0.29,
+   "verso": "max",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 126,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "voce": "S2 Solaio sottotetto",
+   "sezione": "Caratteristiche termiche dei componenti opachi dell’involucro edilizio",
+   "parte": "Edificio operai",
+   "valore": 0.16,
+   "limite": 0.267,
+   "verso": "max",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 126,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "voce": "M9 Porta esterna nuova",
+   "sezione": "Trasmittanza termica dei componenti finestrati Uw",
+   "parte": "Edificio operai",
+   "valore": 1.001,
+   "limite": 1.4,
+   "verso": "max",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 126,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "voce": "H'T",
+   "sezione": "Coefficiente medio globale di scambio termico per trasmissione per unità di superficie",
+   "parte": "Edificio operai",
+   "valore": 0.23,
+   "limite": 0.65,
+   "verso": "max",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 127,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "voce": "Operai Riscaldamento",
+   "sezione": "Efficienze medie stagionali degli impianti",
+   "parte": "Edificio operai",
+   "valore": 85.4,
+   "limite": 83.0,
+   "verso": "min",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 127,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  },
+  {
+   "voce": "Operai Acqua calda sanitaria",
+   "sezione": "Efficienze medie stagionali degli impianti",
+   "parte": "Edificio operai",
+   "valore": 87.3,
+   "limite": 70.0,
+   "verso": "min",
+   "casella": "limite",
+   "barrato": "SI",
+   "torna": true,
+   "pagina": 127,
+   "file": "legge10.pdf",
+   "edificio": "Edificio operai"
+  }
+ ],
+ "pacchetti": [
+  {
+   "codice": "M1",
+   "descrizione": "M1 Parete esterna 60",
+   "tipo": "parete",
+   "portante": null,
+   "spessore_totale_mm": 600.0,
+   "fonte": "legge10.pdf, pag. 140, M1 Parete esterna 60",
+   "verso_riscaldato": false,
+   "strati": [
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 140, M1 Parete esterna 60"
+    },
+    {
+     "lambda": 1.8,
+     "nome": "Mur.mista (pietra-later.) pareti esterne (um. 1.5%)",
+     "spessore_mm": 570.0,
+     "resistenza": 0.317,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 140, M1 Parete esterna 60"
+    },
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di calce e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 140, M1 Parete esterna 60"
+    }
+   ]
+  },
+  {
+   "codice": "M3",
+   "descrizione": "M3 Parete esterna 65",
+   "tipo": "parete",
+   "portante": null,
+   "spessore_totale_mm": 650.0,
+   "fonte": "legge10.pdf, pag. 141, M3 Parete esterna 65",
+   "verso_riscaldato": false,
+   "strati": [
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 141, M3 Parete esterna 65"
+    },
+    {
+     "lambda": 1.8,
+     "nome": "Mur.mista (pietra-later.) pareti esterne (um. 1.5%)",
+     "spessore_mm": 620.0,
+     "resistenza": 0.344,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 141, M3 Parete esterna 65"
+    },
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di calce e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 141, M3 Parete esterna 65"
+    }
+   ]
+  },
+  {
+   "codice": "M6",
+   "descrizione": "M6 Parete nuova",
+   "tipo": "parete",
+   "portante": null,
+   "spessore_totale_mm": 280.0,
+   "fonte": "legge10.pdf, pag. 142, M6 Parete nuova",
+   "verso_riscaldato": false,
+   "strati": [
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 10.0,
+     "resistenza": 0.013,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 142, M6 Parete nuova"
+    },
+    {
+     "lambda": 0.333,
+     "nome": "Blocco forato",
+     "spessore_mm": 150.0,
+     "resistenza": 0.45,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 142, M6 Parete nuova"
+    },
+    {
+     "lambda": 0.031,
+     "nome": "Polistirene espanso sinterizzato (alla grafite)",
+     "spessore_mm": 120.0,
+     "resistenza": 3.871,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 142, M6 Parete nuova"
+    }
+   ]
+  },
+  {
+   "codice": "M7",
+   "descrizione": "M7 Parete verso altri edifici",
+   "tipo": "parete",
+   "portante": null,
+   "spessore_totale_mm": 600.0,
+   "fonte": "legge10.pdf, pag. 143, M7 Parete verso altri edifici",
+   "verso_riscaldato": true,
+   "strati": [
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 143, M7 Parete verso altri edifici"
+    },
+    {
+     "lambda": 1.8,
+     "nome": "Mur.mista (pietra-later.) pareti esterne (um. 1.5%)",
+     "spessore_mm": 570.0,
+     "resistenza": 0.317,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 143, M7 Parete verso altri edifici"
+    },
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di calce e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 143, M7 Parete verso altri edifici"
+    }
+   ]
+  },
+  {
+   "codice": "M9",
+   "descrizione": "M9 Porta esterna nuova",
+   "tipo": "parete",
+   "portante": null,
+   "spessore_totale_mm": 36.0,
+   "fonte": "legge10.pdf, pag. 144, M9 Porta esterna nuova",
+   "verso_riscaldato": false,
+   "strati": [
+    {
+     "lambda": 0.12,
+     "nome": "Legno di abete flusso perpend. alle fibre",
+     "spessore_mm": 10.0,
+     "resistenza": 0.083,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 144, M9 Porta esterna nuova"
+    },
+    {
+     "lambda": 0.16,
+     "nome": "Barriera vapore in fogli di P.V.C.",
+     "spessore_mm": 1.0,
+     "resistenza": 0.006,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 144, M9 Porta esterna nuova"
+    },
+    {
+     "lambda": 0.024,
+     "nome": "Poliuretano espanso in fabbrica fra lamiere sigillate",
+     "spessore_mm": 15.0,
+     "resistenza": 0.625,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 144, M9 Porta esterna nuova"
+    },
+    {
+     "lambda": 0.12,
+     "nome": "Legno di abete flusso perpend. alle fibre",
+     "spessore_mm": 10.0,
+     "resistenza": 0.083,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 144, M9 Porta esterna nuova"
+    }
+   ]
+  },
+  {
+   "codice": "P2",
+   "descrizione": "P2 Pavimento su vespaio (igloo)",
+   "tipo": "pavimento",
+   "portante": null,
+   "spessore_totale_mm": 430.0,
+   "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)",
+   "verso_riscaldato": false,
+   "strati": [
+    {
+     "lambda": 1.3,
+     "nome": "Piastrelle in ceramica (piastrelle)",
+     "spessore_mm": 10.0,
+     "resistenza": 0.008,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)"
+    },
+    {
+     "lambda": 0.291,
+     "nome": "LecaMix Fast",
+     "spessore_mm": 40.0,
+     "resistenza": 0.137,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)"
+    },
+    {
+     "lambda": 0.035,
+     "nome": "Polistirene espanso estruso con pelle (60 mm < sp < 120 mm)",
+     "spessore_mm": 100.0,
+     "resistenza": 2.857,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)"
+    },
+    {
+     "lambda": 1.26,
+     "nome": "C.l.s. di sabbia e ghiaia (pareti esterne)",
+     "spessore_mm": 80.0,
+     "resistenza": 0.063,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)"
+    },
+    {
+     "lambda": 0.6742,
+     "nome": "Intercapedine non ventilata Av<500 mm²/m",
+     "spessore_mm": 150.0,
+     "resistenza": 0.223,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)"
+    },
+    {
+     "lambda": 0.7,
+     "nome": "Sottofondo di cemento magro",
+     "spessore_mm": 50.0,
+     "resistenza": 0.071,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 145, P2 Pavimento su vespaio (igloo)"
+    }
+   ]
+  },
+  {
+   "codice": "S2",
+   "descrizione": "S2 Solaio sottotetto",
+   "tipo": "copertura",
+   "portante": null,
+   "spessore_totale_mm": 375.0,
+   "fonte": "legge10.pdf, pag. 147, S2 Solaio sottotetto",
+   "verso_riscaldato": false,
+   "strati": [
+    {
+     "lambda": 0.034,
+     "nome": "Pannello in lana di roccia - standard (solai, esclusi i pavimenti)",
+     "spessore_mm": 100.0,
+     "resistenza": 2.941,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 147, S2 Solaio sottotetto"
+    },
+    {
+     "lambda": 0.034,
+     "nome": "Pannello in lana di roccia - standard (solai, esclusi i pavimenti)",
+     "spessore_mm": 100.0,
+     "resistenza": 2.941,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 147, S2 Solaio sottotetto"
+    },
+    {
+     "lambda": 1.91,
+     "nome": "C.l.s. di sabbia e ghiaia (pareti interne)",
+     "spessore_mm": 40.0,
+     "resistenza": 0.021,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 147, S2 Solaio sottotetto"
+    },
+    {
+     "lambda": 0.9,
+     "nome": "Volta in mattoni",
+     "spessore_mm": 120.0,
+     "resistenza": 0.133,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 147, S2 Solaio sottotetto"
+    },
+    {
+     "lambda": 0.8,
+     "nome": "Intonaco di gesso e sabbia",
+     "spessore_mm": 15.0,
+     "resistenza": 0.019,
+     "layer": null,
+     "fonte": "legge10.pdf, pag. 147, S2 Solaio sottotetto"
+    }
+   ]
+  }
+ ]
+}
