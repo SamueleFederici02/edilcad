@@ -19,6 +19,23 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 
 ![Ricalco di esempio](esempi/ricalco.png)
 
+## Come funziona
+
+```mermaid
+flowchart TD
+    A["Documenti<br/>capitolato, Legge 10, piante"] --> B["Regole<br/>spessori, leggi, Comune"]
+    B --> C(["Conferma<br/>i valori li approva chi usa la skill"])
+    C --> D["Disegno<br/>nuovo, ricalco o esistente"]
+    D --> E{"Controllo<br/>sul file salvato"}
+    E -- "errori" --> D
+    E -- "muri portanti o pilastri toccati" --> S(["Stop<br/>serve un tecnico"])
+    E -- "coerente con le regole" --> F["Calcoli<br/>superfici e quantità"]
+    F --> G["Report e domande"]
+    G --> H(["Verifica finale<br/>del tecnico abilitato"])
+```
+
+I riquadri arrotondati sono i punti in cui decide una persona, non la skill.
+
 ## Come leggere il report
 
 | Esito | Significato |
