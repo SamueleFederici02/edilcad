@@ -129,7 +129,7 @@ Se l'utente ha la relazione energetica in PDF, leggila con `scripts/legge10.py` 
 L'ultima pagina del PDF, e la sezione `COPERTURA` a schermo, dice cosa è stato controllato, in parte o per niente. Riporta all'utente le voci "Non controllato" e proponi come chiuderle: spesso basta un documento che ha già.
 
 - `ERRORE`: misura o dato in contrasto con le regole.
-- `AVVISO`: da valutare dal tecnico.
+- `AVVISO`: da valutare dal tecnico. Un isolante **più spesso** del previsto è un avviso, più sottile è un errore: il primo toglie solo un po' di spazio, il secondo isola meno.
 - Ogni riga dice da dove nasce la regola: **Struttura** (elementi portanti toccati, serve il progetto strutturale), **Legge** (con decreto e articolo), **Capitolato** (con la voce indicata in `fonte`) o **Disegno** (convenzioni, quote). Non presentare mai uno scarto dal capitolato come violazione di legge.
 - `NON VERIFICATO`: lo script non ha potuto misurare. **Non equivale a "a posto"**.
 

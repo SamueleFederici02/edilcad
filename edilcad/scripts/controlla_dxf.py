@@ -257,6 +257,15 @@ def geometria(e):
     return [], [], int(t in ("CIRCLE", "ELLIPSE", "SPLINE", "MLINE", "SOLID", "HATCH"))
 
 
+def isolante(s):
+    """Vero se lo strato è un isolante: dichiarato, per conducibilità o per nome."""
+    if isinstance(s.get("isolante"), bool):
+        return s["isolante"]
+    if s.get("lambda"):
+        return s["lambda"] <= 0.065
+    return bool(re.search(r"isol|sughero|\beps\b|\bxps\b|polisti|poliuret|stifer|stiffer|lana|fibra di legno|aerogel", s.get("nome", ""), re.I))
+
+
 def misura_segmenti(segs, k):
     """Per ogni segmento: (distanza in mm dal parallelo affacciato più vicino o None, x, y, lunghezza mm)."""
     import numpy as np
@@ -801,13 +810,16 @@ def controlla_dxf(doc, regole, k):
         for l, x, y in soli:
             dico("NON VERIFICATO", f"{eti}: lato di {l:.0f} mm senza faccia opposta, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
         for gruppo in diversi.values():
+            # Più isolante del previsto isola meglio: è da segnalare, non è un errore. Meno isolante resta un errore.
+            piu = all(isolante(s) for _, s in voci) and min(g[0] for g in gruppo) > previsti[-1]
+            liv, coda = ("AVVISO", ". Isolante più spesso del previsto") if piu else ("ERRORE", "")
             if len(gruppo) <= 4:
                 for d, x, y, l in gruppo:
-                    dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia([(d, x, y, l)]))
+                    dico(liv, f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f}){coda}", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia([(d, x, y, l)]))
                 continue
             # Lo stesso scarto ripetuto è un solo problema: una riga, con il punto più lungo.
             d, x, y, l = max(gruppo, key=lambda g: g[3])
-            dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, su {len(gruppo)} lati (circa {sum(g[3] for g in gruppo)/2000:.1f} m), per esempio vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia(gruppo))
+            dico(liv, f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, su {len(gruppo)} lati (circa {sum(g[3] for g in gruppo)/2000:.1f} m), per esempio vicino a ({x:.3f}, {y:.3f}){coda}", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia(gruppo))
         for p, n in buoni.items():
             dico("OK", f"{eti}: {p:g} mm su {n} lati misurati", tipo=CAPITOLATO, rif=fonte)
         for p in previsti:
@@ -1098,7 +1110,8 @@ def semplice(testo, regole):
         cod, nome, _, mis, prev, lung = m.groups()
         dove = next((p.get("descrizione") for p in regole.get("pacchetti", []) if p["codice"] == cod), None) or f"Muro {cod}"
         cm = lambda v: f"{float(v) / 10:.1f}".rstrip("0").rstrip(".").replace(".", ",")
-        return f"{dove}, {nome}: disegnato {cm(mis)} cm, previsti {' o '.join(cm(v) for v in prev.split(' o '))} cm" + (f", per circa {lung.replace('.', ',')} m." if lung else ".")
+        nota = " Più isolante del previsto: di solito non è un problema, ma toglie spazio alla stanza. Confermare il valore." if "Isolante più spesso" in testo else ""
+        return f"{dove}, {nome}: disegnato {cm(mis)} cm, previsti {' o '.join(cm(v) for v in prev.split(' o '))} cm" + (f", per circa {lung.replace('.', ',')} m." if lung else ".") + nota
     return corto[0].upper() + corto[1:]
 
 

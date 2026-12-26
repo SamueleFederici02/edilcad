@@ -251,7 +251,11 @@ class Prove(unittest.TestCase):
         strato = lambda c, sp, lay: {"codice": c, "tipo": "parete", "portante": False, "strati": [{"nome": c, "spessore_mm": sp, "layer": lay, "fonte": "prova"}]}
         o = lancia("controlla_dxf.py", self.f("iso.dxf"), self.regole("iso.json", pacchetti=[strato("EPS", 100, "isolanti#43"), strato("SUGHERO", 40, "isolanti#11")])).stdout
         self.assertIn("(isolanti#43): 100 mm su 2 lati", o)
-        self.assertIn("(isolanti#11): misurati 50.0 mm, previsti 40", o)
+        # Più isolante del previsto e' un avviso, meno isolante un errore.
+        riga = lambda t: next(l for l in t.splitlines() if "): misurati" in l)
+        self.assertTrue(riga(o).startswith("AVVISO") and "misurati 50.0 mm, previsti 40" in riga(o), o)
+        o2 = lancia("controlla_dxf.py", self.f("iso.dxf"), self.regole("iso.json", pacchetti=[strato("SUGHERO", 50, "isolanti#11")])).stdout
+        self.assertTrue(riga(o2).startswith("ERRORE") and "misurati 40.0 mm, previsti 50" in riga(o2), o2)
         self.assertNotIn("(isolanti#43): misurati", o)
 
     def test_altezza_media_sotto_due_falde(self):
