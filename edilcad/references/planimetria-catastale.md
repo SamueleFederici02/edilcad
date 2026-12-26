@@ -73,7 +73,7 @@ Prova reale del 26/12/2026 su una tavola degli anni '70, scansione A4 a 200 dpi,
 - Tramezzi a linea singola: lo spessore non c'è. Ipotizzarlo, scriverlo e farlo misurare.
 - Due linee sottili che attraversano più stanze, allineate a un muro grosso, possono essere una **trave**, non un muro: non disegnarle come muro e chiedere.
 - **I pilastri possono mancare o non riconoscersi.** Nel caso di prova un pilastro di circa 38 x 38 cm era solo un ingrossamento del muro. Cercarli sul posto e nei piani sopra e sotto prima di parlare di demolizioni.
-- La casa può essere diversa: lì una finestra mancava e un muro era a 32 cm dal punto disegnato.
+- La casa può essere diversa: lì una finestra mancava e una stanza era 32 cm più lunga che sul foglio.
 - Fissare il ricalco prima di aprire altri disegni della stessa casa, altrimenti il confronto non prova nulla.
 
 Se esiste anche una tavola recente quotata, in PDF vettoriale, usare quella come base e il foglio vecchio solo per confronto. Quando i muri sono riempiti con un colore, ogni riempimento può essere spezzato in triangoli: unirli e poi guardare il risultato prima di misurare.
