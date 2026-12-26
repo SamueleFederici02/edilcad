@@ -87,6 +87,82 @@ class Prove(unittest.TestCase):
         self.assertEqual(o.returncode, 0, o.stdout + o.stderr)
         self.assertIn("il foglio NON corrisponde alla casa", o.stdout)
 
+    # Casi nati da un archivio di studio reale, rifatti con geometrie inventate.
+    def pianta_cm(self, nome, spostamenti, senza=()):
+        """Piante in centimetri in un file che dichiara millimetri, muri a linee sciolte."""
+        d = ezdxf.new(units=4)
+        m = d.modelspace()
+        d.layers.add("muri")
+        def muro(x0, y0, x1, y1, dx):
+            for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+                m.add_line((a[0] + dx, a[1]), (b[0] + dx, b[1]), dxfattribs={"layer": "muri"})
+        for n, dx in enumerate(spostamenti):
+            muro(0, 0, 900, 30, dx); muro(0, 570, 900, 600, dx); muro(0, 30, 30, 570, dx); muro(870, 30, 900, 570, dx)
+            if n not in senza:
+                muro(400, 200, 430, 570, dx)
+        d.saveas(self.f(nome))
+        return self.f(nome)
+
+    def regole(self, nome, **altro):
+        with open(self.f(nome), "w") as f:
+            json.dump({"pacchetti": [], **altro}, f)
+        return self.f(nome)
+
+    def test_unita_dichiarata_sbagliata(self):
+        f = self.pianta_cm("cm.dxf", [0])
+        o = lancia("controlla_dxf.py", "--inventario", f).stdout
+        self.assertIn("sembra disegnato in cm", o)
+        self.assertIn("300 mm", o)
+        o = lancia("controlla_dxf.py", f, self.regole("v.json"))
+        self.assertNotEqual(o.returncode, 0)
+        self.assertIn("--unita cm", o.stderr)
+        self.assertNotIn("sembra disegnato", lancia("controlla_dxf.py", "--inventario", self.f("ok.dxf")).stdout)
+
+    def test_prima_e_dopo_nello_stesso_file(self):
+        f, r = self.pianta_cm("due.dxf", [0, 5000], senza=(1,)), self.regole("v.json")
+        zone = ["--unita", "cm", "--confronta", f, "--zona", "4900", "-50", "6000", "700", "--zona-prima", "-50", "-50", "1000", "700"]
+        o = lancia("controlla_dxf.py", f, r, *zone).stdout
+        self.assertIn("spostamento 5000.0, 0.0", o)
+        self.assertEqual(o.count("FERMARSI"), 1, o)
+        f = self.pianta_cm("due.dxf", [0, 5000])
+        self.assertNotIn("FERMARSI", lancia("controlla_dxf.py", f, r, *zone).stdout)
+
+    def test_isolanti_come_riempimento_divisi_per_colore(self):
+        d = ezdxf.new(units=4)
+        d.layers.add("isolanti")
+        for y, sp, col in ((0, 100, 43), (1000, 40, 11), (2000, 50, 11)):
+            h = d.modelspace().add_hatch(color=col, dxfattribs={"layer": "isolanti"})
+            h.paths.add_polyline_path([(0, y), (3000, y), (3000, y + sp), (0, y + sp)], is_closed=True)
+        d.saveas(self.f("iso.dxf"))
+        strato = lambda c, sp, lay: {"codice": c, "tipo": "parete", "portante": False, "strati": [{"nome": c, "spessore_mm": sp, "layer": lay, "fonte": "prova"}]}
+        o = lancia("controlla_dxf.py", self.f("iso.dxf"), self.regole("iso.json", pacchetti=[strato("EPS", 100, "isolanti#43"), strato("SUGHERO", 40, "isolanti#11")])).stdout
+        self.assertIn("(isolanti#43): 100 mm su 2 lati", o)
+        self.assertIn("(isolanti#11): misurati 50.0 mm, previsti 40", o)
+        self.assertNotIn("(isolanti#43): misurati", o)
+
+    def test_altezza_media_sotto_due_falde(self):
+        # Quadrato, da 2,91 a 1,80 m verso due lati: la media esatta e' 1,80 + 1,11/3 = 2,17 m, non 2,355.
+        piano = lambda a, b: {"alta": {"punto": a, "h_mm": 2910}, "bassa": {"punto": b, "h_mm": 1800}}
+        q = [(0, 0), (3000, 0), (3000, 3000), (0, 3000)]
+        h, _ = controlla_dxf.altezza_media({"piani_falda": [piano([0, 0], [3000, 0]), piano([0, 0], [0, 3000])]}, q, 1)
+        self.assertAlmostEqual(h, 2170, delta=5)
+        h, _ = controlla_dxf.altezza_media({"piani_falda": [piano([0, 0], [3000, 0])]}, q, 1)
+        self.assertAlmostEqual(h, 2355, delta=5)
+
+    def test_quota_in_cm_arrotondata_e_contorno_chiuso_a_mano(self):
+        d = ezdxf.new(units=5, setup=True)
+        m = d.modelspace()
+        for y, lung, testo in ((0, 402.4, "402"), (100, 191.1, "168,5")):
+            m.add_linear_dim(base=(0, y + 20), p1=(0, y), p2=(lung, y), text=testo, dimstyle="EZDXF").render()
+        d.layers.add("A-LOCALI")
+        m.add_lwpolyline([(0, 300), (400, 300), (400, 700), (0, 700), (0, 300)], dxfattribs={"layer": "A-LOCALI"})
+        d.saveas(self.f("q.dxf"))
+        r = self.regole("q.json", locali={"layer": "A-LOCALI", "elenco": [{"nome": "Camera", "tipo": "camera doppia", "punto": [200, 500], "altezza_mm": 2700}]})
+        o = lancia("controlla_dxf.py", self.f("q.dxf"), r).stdout
+        self.assertNotIn("'402'", o)
+        self.assertIn("quota scritta '168,5', misura reale 1911.0", o)
+        self.assertIn("Camera: 16.00 m2", o)
+
     def test_originale_mai_sovrascritto(self):
         o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json"), "--segna", self.f("ok.dxf"))
         self.assertEqual(o.returncode, 2)

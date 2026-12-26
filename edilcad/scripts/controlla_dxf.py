@@ -146,16 +146,62 @@ def controlla_pacchetti(regole):
                 u_locale(p, regole, u[0])
 
 
-def espandi(entita, layer_padre=None, liv=0):
+PER_COLORE = set()  # layer da dividere per colore: "cappotto" diventa "cappotto#43"
+
+
+def colore(e):
+    c = e.dxf.get("color", 256)
+    lay = e.doc.layers.get(e.dxf.layer) if c in (0, 256) and e.doc and e.dxf.layer in e.doc.layers else None
+    return abs(lay.dxf.color) if lay else c
+
+
+ZONE = {}  # id(documento) -> (x0, y0, x1, y1) in unità del disegno
+
+
+def in_zona(e, z):
+    """Vero se l'oggetto ha almeno un punto nel riquadro."""
+    t = e.dxftype()
+    try:
+        if t == "LINE":
+            pt = [e.dxf.start, e.dxf.end]
+        elif t == "LWPOLYLINE":
+            pt = list(e.vertices_in_wcs())
+        elif t == "POLYLINE":
+            pt = list(e.points_in_wcs())
+        elif t in ("ARC", "CIRCLE"):
+            pt = [e.ocs().to_wcs(e.dxf.center)]
+        elif t in ("TEXT", "MTEXT", "ATTRIB"):
+            pt = [e.dxf.insert]
+        elif t == "DIMENSION":
+            pt = [e.dxf.defpoint]
+        elif t == "HATCH":
+            pt = [(x[0], x[1]) for x in bordo_campitura(e)]
+        else:
+            return True
+    except AttributeError:
+        return True
+    x0, y0, x1, y1 = z
+    return any(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in pt)
+
+
+def espandi(entita, layer_padre=None, liv=0, zona=None):
+    if liv == 0:
+        zona = ZONE.get(id(getattr(entita, "doc", None)))
     for e in entita:
         lay = e.dxf.layer
         if lay == "0" and layer_padre:
             lay = layer_padre
         if e.dxftype() == "INSERT" and liv < 8:
             for sub in (e.multi_insert() if e.mcount > 1 else [e]):
-                yield from espandi(sub.virtual_entities(), lay, liv + 1)
-        else:
-            yield lay, e
+                yield from espandi(sub.virtual_entities(), lay, liv + 1, zona)
+        elif zona is None or in_zona(e, zona):
+            yield (f"{lay}#{colore(e)}" if PER_COLORE and lay.lower() in PER_COLORE else lay), e
+
+
+def oggetti(doc):
+    """Oggetti del modello non esplosi, solo quelli nel riquadro scelto."""
+    z = ZONE.get(id(doc))
+    return [e for e in doc.modelspace() if z is None or in_zona(e, z)]
 
 
 def geometria(e):
@@ -182,26 +228,30 @@ def geometria(e):
 
 def misura_segmenti(segs, k):
     """Per ogni segmento: (distanza in mm dal parallelo affacciato più vicino o None, x, y, lunghezza mm)."""
-    dati = []
-    for s in segs:
-        x1, y1, x2, y2 = (v * k for v in s)
-        l = math.hypot(x2 - x1, y2 - y1)
-        if l > 1:
-            dati.append((x1, y1, x2, y2, l))
+    import numpy as np
+    v = np.array(segs, float).reshape(-1, 4) * k
+    l = np.hypot(v[:, 2] - v[:, 0], v[:, 3] - v[:, 1])
+    v, l = v[l > 1], l[l > 1]
+    if not len(v):
+        return []
+    # Ordinati per direzione: si confrontano solo i quasi paralleli, così reggono anche i disegni con decine di migliaia di linee.
+    ang = np.arctan2(v[:, 3] - v[:, 1], v[:, 2] - v[:, 0]) % math.pi
+    ordine = np.argsort(ang, kind="stable")
+    giro = np.concatenate([ang[ordine] - math.pi, ang[ordine], ang[ordine] + math.pi])
+    chi = np.concatenate([ordine] * 3)
+    da, a = np.searchsorted(giro, ang - 0.0021), np.searchsorted(giro, ang + 0.0021, side="right")
+    mx, my = (v[:, 0] + v[:, 2]) / 2, (v[:, 1] + v[:, 3]) / 2
     mis = []
-    for i, (x1, y1, x2, y2, l) in enumerate(dati):
-        ux, uy = (x2 - x1) / l, (y2 - y1) / l
-        best = None
-        for j, (a1, b1, a2, b2, m) in enumerate(dati):
-            if i == j or abs(ux * (b2 - b1) - uy * (a2 - a1)) / m > 0.002:
-                continue
-            d = abs(ux * ((b1 + b2) / 2 - y1) - uy * ((a1 + a2) / 2 - x1))
-            q = sorted((ux * (a1 - x1) + uy * (b1 - y1), ux * (a2 - x1) + uy * (b2 - y1)))
-            sovr = min(l, q[1]) - max(0, q[0])
-            # Se il tratto affacciato è più corto della distanza è una testata, non uno spessore.
-            if d > 0.5 and sovr > d and (best is None or d < best):
-                best = d
-        mis.append((best, (x1 + x2) / 2 / k, (y1 + y2) / 2 / k, l))
+    for i, (x1, y1, x2, y2) in enumerate(v):
+        c = chi[da[i]:a[i]]
+        ux, uy = (x2 - x1) / l[i], (y2 - y1) / l[i]
+        d = np.abs(ux * (my[c] - y1) - uy * (mx[c] - x1))
+        p, q = ux * (v[c, 0] - x1) + uy * (v[c, 1] - y1), ux * (v[c, 2] - x1) + uy * (v[c, 3] - y1)
+        sovr = np.minimum(l[i], np.maximum(p, q)) - np.maximum(0, np.minimum(p, q))
+        par = np.abs(ux * (v[c, 3] - v[c, 1]) - uy * (v[c, 2] - v[c, 0])) <= 0.002 * l[c]
+        # Se il tratto affacciato è più corto della distanza è una testata, non uno spessore.
+        buoni = d[par & (d > 0.5) & (sovr > d) & (c != i)]
+        mis.append((float(buoni.min()) if len(buoni) else None, mx[i] / k, my[i] / k, float(l[i])))
     return mis
 
 
@@ -223,19 +273,60 @@ def misura_archi(archi, k):
     return mis
 
 
+def bordo_campitura(e):
+    """Segmenti del contorno di un tratteggio o riempimento."""
+    segs = []
+    for p in e.paths:
+        if hasattr(p, "vertices"):
+            v = [(x[0], x[1]) for x in p.vertices]
+            segs += [(*a, *b) for a, b in zip(v, v[1:] + v[:1])]
+        else:
+            segs += [(ed.start[0], ed.start[1], ed.end[0], ed.end[1]) for ed in p.edges if type(ed).__name__ == "LineEdge"]
+    return segs
+
+
 def leggi_layer(doc):
-    per, altri = {}, Counter()
+    per, altri, campi = {}, Counter(), {}
     for lay, e in espandi(doc.modelspace()):
-        s, a, n = geometria(e)
         v = per.setdefault(lay.lower(), ([], []))
+        if e.dxftype() == "HATCH":
+            campi.setdefault(lay.lower(), []).append(bordo_campitura(e))
+            continue
+        s, a, n = geometria(e)
         v[0].extend(s)
         v[1].extend(a)
         altri[lay.lower()] += n
+    # Un isolante è spesso disegnato solo come riempimento: allora si misura il suo bordo.
+    lung = lambda segs: sum(math.hypot(x[2] - x[0], x[3] - x[1]) for x in segs)
+    for lay, h in campi.items():
+        bordi = [x for b in h for x in b]
+        if bordi and lung(per[lay][0]) < 0.5 * lung(bordi):
+            per[lay][0].extend(bordi)
+        else:
+            altri[lay] += len(h)
     return per, altri
 
 
 def scala(doc, unita):
     return {"mm": 1.0, "cm": 10.0, "m": 1000.0}.get(unita) or MM.get(doc.units)
+
+
+def unita_probabile(doc, k):
+    """Se con l'unità dichiarata i muri hanno spessori impossibili, propone quella giusta. None se va bene o non si capisce."""
+    per, _ = leggi_layer(doc)
+    muri = [n for n in per if re.search(r"mur[oi]|wall|parete|pareti|tramezz", n)]
+    minimo, muri = (70, muri) if muri else (30, list(per))
+    mis = [(d, l) for n in muri for d, _, _, l in misura_segmenti(per[n][0], k) if d is not None]
+
+    def quota(f):
+        lunghi = [(d * f, l * f) for d, l in mis if l * f >= 400]
+        tot = sum(l for _, l in lunghi)
+        return sum(l for d, l in lunghi if minimo <= d <= 600) / tot if tot else 0
+    if not mis:
+        return None
+    nomi = {1.0: "mm", 10.0: "cm", 1000.0: "m"}
+    prove = sorted(((quota(u / k), n) for u, n in nomi.items() if u != k), reverse=True)
+    return prove[0][1] if prove[0][0] >= 0.5 and prove[0][0] > 1.5 * quota(1) else None
 
 
 def inventario(doc, k):
@@ -313,10 +404,10 @@ def controlla_locali(doc, regole, k):
         dico("NON VERIFICATO", "locali non descritti: superfici, altezze e finestre non controllate", tipo=LEGGE, rif=DM75.format("1, 2, 5"))
         return
     lay = conf["layer"].lower()
-    ent = [e for e in doc.modelspace() if e.dxf.layer.lower() == lay]
+    ent = [e for e in oggetti(doc) if e.dxf.layer.lower() == lay]
     testi = [(e.dxf.insert.x, e.dxf.insert.y, (e.plain_text() if e.dxftype() == "MTEXT" else e.dxf.text).strip().lower())
              for e in ent if e.dxftype() in ("TEXT", "MTEXT")]
-    aree = [list(e.vertices()) for e in ent if e.dxftype() == "LWPOLYLINE" and (e.closed or len(e) > 2 and e[0][:2] == e[-1][:2]) and not e.has_arc]
+    aree = [list(e.vertices()) for e in ent if e.dxftype() == "LWPOLYLINE" and (e.closed or len(e) > 3 and math.dist(e[0][:2], e[-1][:2]) * k < 1) and not e.has_arc]
     dico("NON VERIFICATO", "fattore medio di luce diurna (minimo 2%) non calcolato: dipende da vetri, ostruzioni esterne e pareti", tipo=LEGGE, rif=DM75.format("5"))
     muri = None
     try:
@@ -328,7 +419,11 @@ def controlla_locali(doc, regole, k):
         dico("NON VERIFICATO", "manca shapely: non controllato se i muri attraversano i locali", tipo=DISEGNO)
     for loc in conf["elenco"]:
         nome, tipo = loc["nome"], loc["tipo"]
-        trov = [v for v in aree if any(t == nome.lower() and dentro(x, y, v) for x, y, t in testi)]
+        if loc.get("punto"):
+            # Contorni senza nome dentro: basta un punto interno, in unità del disegno.
+            trov = [v for v in aree if dentro(*loc["punto"], v)]
+        else:
+            trov = [v for v in aree if any(t == nome.lower() and dentro(x, y, v) for x, y, t in testi)]
         if tipo not in LOCALI or len(trov) != 1:
             dico("NON VERIFICATO", f"{nome}: tipo sconosciuto o contorno non trovato in modo univoco su {conf['layer']}", tipo=LEGGE, rif=DM75.format("2"))
             continue
@@ -347,7 +442,7 @@ def controlla_locali(doc, regole, k):
         lato = lato_corto(v) * k
         for m, r in locali_norme(regole, "lato_minimo", tipo):
             dico("OK" if lato >= m - 1 else "ERRORE", f"{nome}: lato minore {lato/1000:.2f} m, minimo locale {m/1000:.2f} m", c, rag, LEGGE, r)
-        if loc.get("sottotetto") and sottotetto(loc, area, tipo, regole, c, rag):
+        if loc.get("sottotetto") and sottotetto(loc, area, tipo, regole, c, rag, v, k):
             continue
         h = loc.get("altezza_mm")
         for m, r in locali_norme(regole, "altezza", tipo) if h is not None else []:
@@ -405,8 +500,36 @@ def bagno_locale(loc, area, regole, c, rag):
             dico("OK" if ric >= m else "ERRORE", f"{nome}: aspirazione {ric:g} ricambi l'ora, minimo locale {m:g}", c, rag, LEGGE, r)
 
 
-def altezza_media(loc):
+def media_piani(piani, contorno, k):
+    """Media sul contorno reale quando più falde si incontrano: in ogni punto vale la falda più bassa.
+    Ogni piano: "alta" e "bassa" con {"punto": [x, y], "h_mm": ...}, uno di fronte all'altro lungo la pendenza."""
+    import numpy as np
+    from shapely import contains_xy
+    from shapely.geometry import Polygon
+    pol = Polygon([q[:2] for q in contorno])
+    x0, y0, x1, y1 = pol.bounds
+    passo = max(20 / k, math.sqrt((x1 - x0) * (y1 - y0) / 400000))
+    x, y = np.meshgrid(np.arange(x0 + passo / 2, x1, passo), np.arange(y0 + passo / 2, y1, passo))
+    x, y = x.ravel(), y.ravel()
+    q = contains_xy(pol, x, y)
+    x, y, h = x[q], y[q], None
+    try:
+        for f in piani:
+            (ax, ay), (bx, by) = f["alta"]["punto"], f["bassa"]["punto"]
+            l2 = (bx - ax) ** 2 + (by - ay) ** 2
+            t = np.maximum(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2)
+            z = f["alta"]["h_mm"] - (f["alta"]["h_mm"] - f["bassa"]["h_mm"]) * t
+            h = z if h is None else np.minimum(h, z)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None, ""
+    h = h[h >= 1800]
+    return (float(h.mean()) if len(h) else 0), "calcolata sulle falde oltre 1,80 m"
+
+
+def altezza_media(loc, contorno=None, k=1.0):
     """Altezza media della parte più alta di 1,80 m: volume / superficie. Le falde hanno pendenza costante."""
+    if loc.get("piani_falda"):
+        return media_piani(loc["piani_falda"], contorno, k)
     falde = loc.get("falde")
     if not falde:
         return loc.get("altezza_media_mm"), "dichiarata"
@@ -425,14 +548,14 @@ def altezza_media(loc):
     return (vol / sup, "calcolata oltre 1,80 m") if sup else (0, "calcolata oltre 1,80 m")
 
 
-def sottotetto(loc, area, tipo, regole, c, rag):
+def sottotetto(loc, area, tipo, regole, c, rag, contorno=None, k=1.0):
     """Recupero di sottotetti esistenti con regole locali. Falso se non ce ne sono: valgono i limiti ordinari."""
     nome = loc["nome"]
     norme = locali_norme(regole, "sottotetto_altezza_media" + ("_servizi" if tipo in SERVIZI else ""), "sottotetto")
     if not norme:
         return False
     dico("NON VERIFICATO", f"{nome}: applicato il regime del recupero dei sottotetti. Confermare con il Comune che edificio, data e intervento vi rientrino", c, rag, LEGGE, norme[0][1])
-    h, come = altezza_media(loc)
+    h, come = altezza_media(loc, contorno, k)
     for m, r in norme:
         if h is None:
             dico("NON VERIFICATO", f"{nome}: indicare le falde (altezza minima, massima e larghezza) o altezza_media_mm", c, rag, LEGGE, r)
@@ -498,11 +621,29 @@ def aeroilluminante(loc, area, conf, c, rag, norme):
 def controlla_porte(doc, regole, k):
     """Ogni LINE sui layer indicati rappresenta la luce netta di una porta."""
     conf = regole.get("porte")
+    if conf and conf.get("layer_ante"):
+        # Porte disegnate con l'arco dell'anta: il raggio è circa la luce, non la luce netta misurata.
+        n = Counter()
+        for lay, e in espandi(doc.modelspace()):
+            if lay.lower() != conf["layer_ante"].lower() or e.dxftype() != "ARC":
+                continue
+            x, y, r0, _, giro = geometria(e)[1][0]
+            r = r0 * k
+            if 450 <= r <= 1300 and 70 <= giro <= 100:
+                n[round(r)] += 1
+                if r < 749.5:
+                    dico("AVVISO", f"porta con anta di {r:.0f} mm: luce netta sotto 750 mm, vicino a ({x:.3f}, {y:.3f})", (x, y), 300 / k, LEGGE, DM236)
+        if n:
+            dico("NON VERIFICATO", "porte riconosciute dall'arco: " + ", ".join(f"{q} da {r} mm" for r, q in sorted(n.items())) + ". Misurare la luce netta", tipo=LEGGE, rif=DM236)
+        else:
+            dico("NON VERIFICATO", f"nessun arco di porta su {conf['layer_ante']}", tipo=LEGGE, rif=DM236)
+        if not (conf.get("layer_ingresso") or conf.get("layer_interne")):
+            return
     if not conf:
         dico("NON VERIFICATO", "porte non descritte: luce netta non controllata", tipo=LEGGE, rif=DM236)
         return
     for chiave, minimo, nome in (("layer_ingresso", 800, "porta di ingresso"), ("layer_interne", 750, "porta interna")):
-        linee = [e for e in doc.modelspace().query("LINE") if e.dxf.layer.lower() == str(conf.get(chiave)).lower()]
+        linee = [e for e in oggetti(doc) if e.dxftype() == "LINE" and e.dxf.layer.lower() == str(conf.get(chiave)).lower()]
         if not linee:
             dico("NON VERIFICATO", f"{nome}: nessuna luce netta disegnata", tipo=LEGGE, rif=DM236)
         for e in linee:
@@ -514,8 +655,8 @@ def controlla_porte(doc, regole, k):
 
 def controlla_quote(doc, k, tol):
     n = 0
-    for e in doc.modelspace().query("DIMENSION"):
-        if e.dimtype not in (0, 1):
+    for e in oggetti(doc):
+        if e.dxftype() != "DIMENSION" or e.dimtype not in (0, 1):
             continue
         n += 1
         p = e.dxf.get("text_midpoint") or e.dxf.defpoint
@@ -534,7 +675,8 @@ def controlla_quote(doc, k, tol):
         s = num[1].replace(",", ".")
         mezzo = 0.5 * 10 ** -(len(s.split(".")[1]) if "." in s else 0)
         fatt = {"mm": [1], "cm": [10], "m": [1000]}.get(num[2], [1, 10, 1000])
-        if not any(abs(float(s) * f - reale) <= max(tol, mezzo * f if f > 1 and "." in s else 0) for f in fatt):
+        # Una quota intera in centimetri è arrotondata: 402 per 402,4 cm è giusta.
+        if not any(abs(float(s) * f - reale) <= max(tol, mezzo * f + 0.1 if f == 10 or f > 1 and "." in s else 0) for f in fatt):
             dico("ERRORE", f"quota scritta '{testo}', misura reale {reale:.1f} mm", (p.x, p.y), 200 / k, DISEGNO, "Coerenza tra quota e geometria")
     print(f"Quote lineari esaminate: {n}")
 
@@ -551,7 +693,7 @@ def controlla_dxf(doc, regole, k):
         if atteso not in SERIE:
             dico("AVVISO", f"layer {nome}: {atteso/100:.2f} mm non è nella serie ISO 128")
     forzati, zero = Counter(), 0
-    for e in doc.modelspace():
+    for e in oggetti(doc):
         zero += e.dxf.layer == "0" and e.dxftype() != "INSERT"
         if e.dxf.lineweight != -1:
             forzati[e.dxf.layer] += 1
@@ -563,11 +705,12 @@ def controlla_dxf(doc, regole, k):
     tol = regole.get("tolleranza_mm", 2)
     attesi = {}
     for p in regole["pacchetti"]:
+        senza = [f"'{s['nome']}'" for s in p["strati"] if not s.get("layer")]
         for s in p["strati"]:
             if s.get("layer") and s.get("spessore_mm") is not None:
                 attesi.setdefault(s["layer"], []).append((p, s))
-            elif not s.get("layer"):
-                dico("NON VERIFICATO", f"{p['codice']}: '{s['nome']}' senza layer, non misurato")
+        if senza:
+            dico("NON VERIFICATO", f"{p['codice']}: {', '.join(senza)} senza layer, non misurat{'o' if len(senza) == 1 else 'i'}")
     for lay, voci in attesi.items():
         previsti = sorted({s["spessore_mm"] for _, s in voci})
         eti = ", ".join(f"{p['codice']} '{s['nome']}'" for p, s in voci) + f" ({lay})"
@@ -575,7 +718,7 @@ def controlla_dxf(doc, regole, k):
         testo = " o ".join(f"{p:g}" for p in previsti)
         segs, archi = per_layer.get(lay.lower(), ([], []))
         massimo = max(3 * previsti[-1], previsti[-1] + 200)
-        buoni = Counter()
+        buoni, diversi = Counter(), {}
         for d, x, y, l in misura_segmenti(segs, k) + misura_archi(archi, k):
             if d is None or d > massimo:
                 # Le testate sono lunghe quanto lo spessore: un lato più lungo senza faccia opposta va segnalato.
@@ -586,7 +729,7 @@ def controlla_dxf(doc, regole, k):
             if abs(vicino - d) <= tol:
                 buoni[vicino] += 1
             else:
-                dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte)
+                diversi.setdefault(round(d), []).append((d, x, y, l))
             if len(voci) == 1:
                 p, s = voci[0]
                 m, rif = minimo_portante(p, regole)
@@ -596,6 +739,14 @@ def controlla_dxf(doc, regole, k):
                     u = trasmittanza(p, regole, {p["strati"].index(s): d})
                     if u and u[0] > u[1]:
                         dico("AVVISO", f"{p['codice']}: con '{s['nome']}' a {d:.0f} mm, U stimata {u[0]:.3f}, limite {u[1]:.2f} W/m2K, vicino a ({x:.3f}, {y:.3f})", (x, y), 2 * previsti[-1] / k, LEGGE, DM_TERMICO)
+        for gruppo in diversi.values():
+            if len(gruppo) <= 4:
+                for d, x, y, l in gruppo:
+                    dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte)
+                continue
+            # Lo stesso scarto ripetuto è un solo problema: una riga, con il punto più lungo.
+            d, x, y, l = max(gruppo, key=lambda g: g[3])
+            dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, su {len(gruppo)} lati (circa {sum(g[3] for g in gruppo)/2000:.1f} m), per esempio vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte)
         for p, n in buoni.items():
             dico("OK", f"{eti}: {p:g} mm su {n} lati misurati", tipo=CAPITOLATO, rif=fonte)
         for p in previsti:
@@ -685,7 +836,35 @@ def ingombri(doc, k, scegli):
     return fuori
 
 
-def confronta(prima, dopo, regole, k0, k1):
+def allinea(doc0, z0, doc1, z1, scegli, k0, k1):
+    """Spostamento più votato tra lati di muro uguali nei due riquadri: (dx, dy in mm, quota di lati ritrovati)."""
+    def lati(doc, z, k):
+        vecchia = ZONE.pop(id(doc), None)
+        if z:
+            ZONE[id(doc)] = z
+        out = []
+        for lay, e in espandi(doc.modelspace()):
+            if scegli(lay.lower()):
+                for x in geometria(e)[0]:
+                    a, b = sorted(((x[0] * k, x[1] * k), (x[2] * k, x[3] * k)))
+                    if math.dist(a, b) >= 400:
+                        out.append((a, (b[0] - a[0], b[1] - a[1])))
+        ZONE.pop(id(doc), None)
+        if vecchia:
+            ZONE[id(doc)] = vecchia
+        return out
+    a, b = lati(doc0, z0, k0), lati(doc1, z1, k1)
+    indice = {}
+    for p, d in b:
+        indice.setdefault((round(d[0] / 10), round(d[1] / 10)), []).append(p)
+    voti = Counter((round(q[0] - p[0]), round(q[1] - p[1])) for p, d in a for q in indice.get((round(d[0] / 10), round(d[1] / 10)), []))
+    if not voti:
+        return 0, 0, 0
+    (dx, dy), n = voti.most_common(1)[0]
+    return dx, dy, n / len(a)
+
+
+def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
     """Segnala gli elementi portanti, o forse portanti, presenti in 'prima' e assenti in 'dopo'."""
     from shapely.ops import unary_union
     portanti, leggeri, esclusi = set(), set(), set()
@@ -708,7 +887,38 @@ def confronta(prima, dopo, regole, k0, k1):
     interesse = portanti | muri
     esclusi -= portanti
     scegli = lambda n: n in interesse and n not in esclusi and not n.startswith("controllo-")
-    a, b = ingombri(prima, k0, scegli), ingombri(dopo, k1, scegli)
+    b = ingombri(dopo, k1, scegli)
+    vecchia = ZONE.pop(id(prima), None)
+    if zona_prima:
+        ZONE[id(prima)] = zona_prima
+    a = ingombri(prima, k0, scegli)
+    ZONE.pop(id(prima), None)
+    if vecchia:
+        ZONE[id(prima)] = vecchia
+    if sposta is None and zona_prima:
+        dx, dy, quota = allinea(prima, zona_prima, dopo, ZONE.get(id(dopo)), scegli, k0, k1)
+        if quota < 0.3:
+            dico("NON VERIFICATO", f"confronto: le due piante non si allineano da sole (solo {quota:.0%} dei lati). Indicare --sposta-prima", tipo=STRUTTURA, rif=RIF_STRUTTURA)
+            return
+        print(f"Piante allineate: spostamento {dx/k0:.1f}, {dy/k0:.1f} unità, ritrovato il {quota:.0%} dei lati di muro")
+        sposta = (dx / k0, dy / k0)
+    # Lati di muro nei due stati: se il bordo di una zona è ancora tutto disegnato, lì non è cambiato nulla.
+    def tratti(doc, zona, k, d=(0, 0)):
+        prec = ZONE.pop(id(doc), None)
+        if zona:
+            ZONE[id(doc)] = zona
+        t = [((x[0] * k + d[0], x[1] * k + d[1]), (x[2] * k + d[0], x[3] * k + d[1]))
+             for lay, e in espandi(doc.modelspace()) if scegli(lay.lower()) for x in geometria(e)[0] if math.dist(x[:2], x[2:]) * k > 1]
+        ZONE.pop(id(doc), None)
+        if prec:
+            ZONE[id(doc)] = prec
+        return MultiLineString(t)
+    from shapely.geometry import MultiLineString
+    d0 = (sposta[0] * k0, sposta[1] * k0) if sposta else (0, 0)
+    linee0, linee1 = tratti(prima, zona_prima, k0, d0), tratti(dopo, ZONE.get(id(dopo)), k1).buffer(8)
+    if sposta and any(sposta):
+        from shapely.affinity import translate
+        a = {n: [(translate(g, sposta[0] * k0, sposta[1] * k0), d) for g, d in v] for n, v in a.items()}
     unione = lambda d, lay: unary_union([g for n in lay for g, _ in d.get(n, [])]).buffer(0)
     b_port, b_tutto = unione(b, portanti), unione(b, b)
     a_port = unione(a, portanti)
@@ -723,6 +933,9 @@ def confronta(prima, dopo, regole, k0, k1):
         zona = zona.buffer(-4, join_style=2).buffer(4, join_style=2)
         for g in getattr(zona, "geoms", [zona]):
             if g.is_empty or g.area < 2000:
+                continue
+            bordo = linee0.intersection(g.buffer(8))
+            if bordo.length and bordo.intersection(linee1).length > 0.95 * bordo.length:
                 continue
             x, y = g.minimum_rotated_rectangle.exterior.coords.xy
             lati = sorted(math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) for i in (0, 1))
@@ -761,6 +974,9 @@ def segna(doc):
     est = bbox.extents(msp, fast=True)
     # Numeri tutti uguali e leggibili a pagina intera.
     h = max(est.size.x, est.size.y) * 0.016 if est.has_data else 1
+    if id(doc) in ZONE:
+        z = ZONE[id(doc)]
+        h = max(z[2] - z[0], z[3] - z[1]) * 0.016
     for liv, col in COLORI.items():
         nome = "CONTROLLO-" + liv.replace(" ", "-")
         if nome not in doc.layers:
@@ -817,7 +1033,12 @@ def scrivi_pdf(doc, percorso, titolo, righe):
         fig = plt.figure(figsize=(11.69, 8.27))
         ax = fig.add_axes([0.03, 0.05, 0.94, 0.83])
         cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE)
-        Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(doc.modelspace(), finalize=True)
+        Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(
+            doc.modelspace(), finalize=True, filter_func=lambda e: id(doc) not in ZONE or in_zona(e, ZONE[id(doc)]))
+        z = ZONE.get(id(doc))
+        if z:
+            ax.set_xlim(z[0], z[2])
+            ax.set_ylim(z[1], z[3])
         fig.set_size_inches(11.69, 8.27)
         fig.text(0.03, 0.95, f"EdilCad - controllo di {titolo}", fontsize=14, weight="bold")
         fig.text(0.03, 0.915, sintesi, fontsize=9)
@@ -855,15 +1076,23 @@ def scrivi_pdf(doc, percorso, titolo, righe):
             plt.close(stato["fig"])
 
 
+def riquadro(z):
+    return min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3])
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("file", nargs="+", help="disegno.dxf regole.json; solo regole.json con --solo-regole; solo disegno.dxf con --inventario")
     a.add_argument("--solo-regole", action="store_true")
     a.add_argument("--inventario", action="store_true", help="elenca gli spessori trovati per layer, senza regole")
+    a.add_argument("--per-colore", nargs="+", metavar="LAYER", help="con --inventario: distingue per colore gli oggetti di questi layer")
     a.add_argument("--unita", choices=["mm", "cm", "m"])
     a.add_argument("--segna", metavar="COPIA.dxf", help="salva una copia con i problemi cerchiati")
     a.add_argument("--confronta", metavar="PRIMA.dxf", help="segnala muri e pilastri presenti prima e assenti ora")
     a.add_argument("--pdf", metavar="REPORT.pdf")
+    a.add_argument("--zona", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="considera solo questo riquadro del disegno, in unità del disegno")
+    a.add_argument("--zona-prima", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="riquadro dello stato precedente, anche nello stesso file")
+    a.add_argument("--sposta-prima", nargs=2, type=float, metavar=("DX", "DY"), help="spostamento che porta il disegno precedente sopra quello nuovo; con --zona-prima, se manca, viene trovato da solo")
     o = a.parse_args()
     if len(o.file) != (1 if o.solo_regole or o.inventario else 2):
         a.error("numero di file errato, vedi --help")
@@ -877,18 +1106,36 @@ def main():
         k = scala(doc, o.unita)
         if k is None:
             a.error("unità del disegno non impostate: verificarle e indicarle con --unita")
+        if o.zona:
+            ZONE[id(doc)] = riquadro(o.zona)
+        if o.per_colore:
+            PER_COLORE.update(x.lower() for x in o.per_colore)
+        if not o.unita:
+            u = unita_probabile(doc, k)
+            if u:
+                msg = f"il file dichiara un'unità con cui i muri hanno spessori impossibili: sembra disegnato in {u}. Verificare una quota e ripetere con --unita {u}"
+                if not o.inventario:
+                    a.error(msg)
+                print("ATTENZIONE  " + msg + f". Qui sotto le misure sono già in {u}.")
+                k = scala(doc, u)
         if o.inventario:
             return inventario(doc, k)
     with open(o.file[-1], encoding="utf-8") as f:
         regole = json.load(f)
+    for p in regole["pacchetti"]:
+        for st in p["strati"]:
+            if "#" in str(st.get("layer") or ""):
+                PER_COLORE.add(st["layer"].rsplit("#", 1)[0].lower())
     controlla_progetto(regole)
     controlla_pacchetti(regole)
     if o.confronta and not doc:
         a.error("--confronta richiede anche il disegno modificato")
     if o.confronta:
-        prima = ezdxf.readfile(o.confronta)
-        k0 = scala(prima, None) or k
-        confronta(prima, doc, regole, k0, k)
+        prima = doc if os.path.realpath(o.confronta) == os.path.realpath(o.file[0]) else ezdxf.readfile(o.confronta)
+        k0 = k if prima is doc or o.unita else scala(prima, None) or k
+        if prima is doc and bool(o.zona) != bool(o.zona_prima):
+            a.error("prima e dopo sono nello stesso file: indicare --zona e --zona-prima")
+        confronta(prima, doc, regole, k0, k, o.zona_prima and riquadro(o.zona_prima), o.sposta_prima)
     if doc:
         controlla_dxf(doc, regole, k)
         if o.segna or o.pdf:

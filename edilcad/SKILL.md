@@ -86,7 +86,7 @@ Per superficie calpestabile, catastale e quantità di muri, isolanti e intonaci 
 
    `--segna` crea una copia con i problemi cerchiati e numerati sui layer `CONTROLLO-*`; `--pdf` un report con gli stessi numeri. L'originale non viene toccato. Guarda il PDF prima di consegnarlo.
 
-   Se il disegno non è tuo, parti da `python3 scripts/controlla_dxf.py --inventario disegno.dxf`: elenca gli spessori trovati per layer, da confrontare con il capitolato.
+   Se il disegno non è tuo, parti da `python3 scripts/controlla_dxf.py --inventario disegno.dxf`: elenca gli spessori trovati per layer, da confrontare con il capitolato. Per i disegni di studio, con più piante nello stesso file, leggi [references/disegni-reali.md](references/disegni-reali.md).
 
    Senza DXF, per verificare solo le stratigrafie: `python3 scripts/controlla_dxf.py --solo-regole regole.json`
 7. **Se hai modificato un disegno esistente, confronta sempre prima e dopo** (serve anche `shapely`):

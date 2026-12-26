@@ -94,7 +94,10 @@ def superfici(doc, k, reg, muri):
     print("\nSUPERFICI")
     tot, usati, perim = 0.0, [], 0.0
     for l in conf["elenco"]:
-        t = [p for p in pol if any(n == l["nome"].lower() and p.contains(Point(q)) for q, n in testi)]
+        if l.get("punto"):
+            t = [p for p in pol if p.contains(Point(l["punto"][0] * k, l["punto"][1] * k))]
+        else:
+            t = [p for p in pol if any(n == l["nome"].lower() and p.contains(Point(q)) for q, n in testi)]
         if len(t) != 1:
             avviso(f"{l['nome']}: contorno non trovato in modo univoco, escluso")
             continue
@@ -226,6 +229,7 @@ def computo(doc, k, reg, perim):
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("dxf"); a.add_argument("regole"); a.add_argument("--csv"); a.add_argument("--unita", choices=["mm", "cm", "m"])
+    a.add_argument("--zona", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="considera solo questo riquadro, in unità del disegno")
     o = a.parse_args()
     if o.csv and os.path.realpath(o.csv) in map(os.path.realpath, (o.dxf, o.regole)):
         a.error("il file di uscita non può sostituire un file di partenza")
@@ -234,6 +238,10 @@ def main():
     k = C.scala(doc, o.unita)
     if k is None:
         a.error("unità del disegno non impostate: indicarle con --unita")
+    if o.zona:
+        C.ZONE[id(doc)] = C.riquadro(o.zona)
+    if not o.unita and C.unita_probabile(doc, k):
+        a.error(f"l'unità dichiarata nel file sembra sbagliata: verificare una quota e ripetere con --unita {C.unita_probabile(doc, k)}")
     with open(o.regole, encoding="utf-8") as fp:
         reg = json.load(fp)
     muri = [materiale(doc, k, x) for x in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer"))]
