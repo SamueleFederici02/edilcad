@@ -145,6 +145,31 @@ class Prove(unittest.TestCase):
         self.assertIn("asseverazione di prova", o)
         self.assertIn("FERMARSI: muro da almeno 150 mm", o)
 
+    def test_finestra_esistente_non_e_un_muro_tolto(self):
+        def disegno(nome, linee):
+            d = ezdxf.new(units=4)
+            for lay, a, b in linee:
+                if lay not in d.layers:
+                    d.layers.add(lay)
+                d.modelspace().add_line(a, b, dxfattribs={"layer": lay})
+            d.saveas(self.f(nome))
+        muro = [("muri", (0, 0), (5000, 0)), ("muri", (0, 260), (2000, 260)), ("muri", (3000, 260), (5000, 260)), ("muri", (2000, 260), (3000, 260))]
+        vano = [("muri", (0, 0), (2000, 0)), ("muri", (3000, 0), (5000, 0)), *muro[1:3], ("muri", (2000, 0), (2000, 260)), ("muri", (3000, 0), (3000, 260))]
+        infisso = [("serramenti", (2000, 100), (3000, 100)), ("serramenti", (2000, 160), (3000, 160))]
+        disegno("dopo.dxf", vano + infisso)
+        disegno("finestra.dxf", muro + infisso)
+        disegno("pieno.dxf", muro)
+        r = self.regole("f.json")
+        self.assertNotIn("FERMARSI", lancia("controlla_dxf.py", self.f("dopo.dxf"), r, "--confronta", self.f("finestra.dxf")).stdout)
+        self.assertIn("FERMARSI", lancia("controlla_dxf.py", self.f("dopo.dxf"), r, "--confronta", self.f("pieno.dxf")).stdout)
+
+    def test_limite_u_da_documento(self):
+        strato = lambda sp: [{"nome": "Sughero", "spessore_mm": sp, "lambda": 0.052, "fonte": "x"}, {"nome": "Forato", "spessore_mm": 120, "resistenza": 0.31, "fonte": "x"}]
+        for sp, esito in ((60, "OK "), (20, "ERRORE ")):
+            r = self.regole("u.json", pacchetti=[{"codice": "S1", "tipo": "parete", "portante": False, "u_max": {"valore": 0.8, "fonte": "tabella di prova"}, "strati": strato(sp)}])
+            riga = next(l for l in lancia("controlla_dxf.py", "--solo-regole", r).stdout.splitlines() if "U stimata" in l)
+            self.assertTrue(riga.startswith(esito), riga)
+
     def test_isolanti_come_riempimento_divisi_per_colore(self):
         d = ezdxf.new(units=4)
         d.layers.add("isolanti")

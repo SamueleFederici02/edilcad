@@ -16,6 +16,8 @@ Prima di chiedere o di lasciare "non indicato", cercare in ciò che è già disp
 - **Comune:** cartiglio della tavola.
 - **Tipo di intervento e titolo:** relazione tecnica asseverata. I moduli elencano tutte le opzioni: guardare l'immagine e leggere solo le **caselle spuntate**, il testo estratto non basta.
 - **Rilevanza strutturale:** asseverazione sismica. Se il tecnico dichiara che le pareti toccate non sono portanti, scrivere nelle regole `"pareti_non_portanti": {"fonte": "documento, punto, data"}`. Vale solo per le pareti sottili e solo con un documento del tecnico, mai sulla parola dell'utente o per lo spessore. I muri da 150 mm in su restano segnalati.
+- **Intervento energetico:** la Legge 10 ha caselle proprie e può dare una categoria diversa dal titolo edilizio (riqualificazione, ampliamento, ristrutturazione importante). Va in `intervento_energetico`: i limiti per singolo elemento valgono solo per la riqualificazione. Un limite scritto nella Legge 10 per un elemento va nel pacchetto: `"u_max": {"valore": 0.80, "fonte": "documento, tabella"}`. Per una parete verso un alloggio riscaldato aggiungere `"verso_riscaldato": true`.
+- **Recupero del sottotetto:** se è spuntato nella pratica, `"recupero_sottotetto": {"fonte": "documento, punto"}`.
 - **Stanze:** nomi e contorni nel DWG.
 
 Leggere solo le parti che servono: questi moduli contengono dati personali da non riportare.
@@ -54,3 +56,7 @@ Le due piante vengono allineate da sole; lo script stampa lo spostamento e la qu
 ## Quote scritte a mano
 
 Lo script segnala il testo diverso dalla geometria. Fino a mezzo centimetro è arrotondamento. Oltre, chi costruisce seguirà il numero scritto: chiedere al progettista quale dei due vale.
+
+## Canne fumarie e cavedi
+
+Un blocco con dentro uno o due quadrati barrati è di solito un camino o un cavedio. Se nel progetto sparisce o si rimpicciolisce, segnalarlo sempre: può servire altri alloggi, essere in uso o, se in muratura, avere una funzione strutturale. Chiedere se le canne sono dismesse e di chi sono.

@@ -56,7 +56,7 @@ def strato_portante(p):
 def trasmittanza(p, regole, cambio=None):
     """(U, limite) oppure None. cambio = {indice strato: spessore misurato}."""
     lim = U_MAX.get(p.get("tipo"), {}).get(regole.get("zona_climatica"))
-    if lim is None or regole.get("intervento") != "riqualificazione":
+    if lim is None or (regole.get("intervento_energetico") or regole.get("intervento")) != "riqualificazione":
         return None
     tot = R_SUP[p["tipo"]]
     for i, s in enumerate(p["strati"]):
@@ -68,6 +68,22 @@ def trasmittanza(p, regole, cambio=None):
         else:
             return None
     return 1 / tot, lim
+
+
+def u_strati(p):
+    """Trasmittanza della sola stratigrafia, W/m2K, o None se mancano dati."""
+    # Verso un altro alloggio riscaldato entrambe le facce sono interne.
+    tot = 0.26 if p.get("verso_riscaldato") else R_SUP.get(p.get("tipo"))
+    for s in p["strati"]:
+        if tot is None:
+            return None
+        if s.get("resistenza"):
+            tot += s["resistenza"]
+        elif s.get("spessore_mm") is not None and s.get("lambda"):
+            tot += s["spessore_mm"] / 1000 / s["lambda"]
+        else:
+            return None
+    return 1 / tot
 
 
 def ponti_termici(p):
@@ -107,6 +123,7 @@ def u_locale(p, regole, u, extra="", punto=None, raggio=0.0):
 
 
 def controlla_pacchetti(regole):
+    ignoti, energia = [], regole.get("intervento_energetico")
     for p in regole["pacchetti"]:
         cod, strati = p["codice"], p["strati"]
         spess = [s.get("spessore_mm") for s in strati]
@@ -121,7 +138,7 @@ def controlla_pacchetti(regole):
             # Le differenze piccole nascono spesso da arrotondamenti o da membrane sottili.
             dico("OK" if diff <= 1 else "AVVISO" if diff <= 5 else "ERRORE", f"{cod}: somma strati {sum(spess):g} mm, totale dichiarato {tot:g} mm", tipo=CAPITOLATO, rif=p.get("fonte") or cod)
         if p.get("portante") is None:
-            dico("NON VERIFICATO", f"{cod}: non è indicato se è portante")
+            ignoti.append(cod)
         elif p["portante"]:
             (minimo, rif), s = minimo_portante(p, regole), strato_portante(p)
             if minimo is None or s is None:
@@ -136,7 +153,15 @@ def controlla_pacchetti(regole):
                 if regole.get("ags_slv_g") is None:
                     dico("NON VERIFICATO", f"{cod}: manca ags_slv_g, minimo sismico non controllato", tipo=LEGGE, rif=NTC_SISMA)
                 dico("NON VERIFICATO", f"{cod}: verifiche strutturali e sismiche, spettano allo strutturista", tipo=LEGGE, rif="NTC 2018, § 4.5 e § 7.8")
-        if p.get("verifica_termica"):
+        lim = p.get("u_max")
+        if lim:
+            # Limite preso da un documento del lavoro, per esempio la Legge 10 per le pareti verso altri alloggi.
+            u = u_strati(p)
+            if u is None:
+                dico("NON VERIFICATO", f"{cod}: trasmittanza non calcolabile, mancano spessori o lambda", tipo=LEGGE, rif=lim["fonte"])
+            else:
+                dico("OK" if u <= lim["valore"] else "ERRORE", f"{cod}: U stimata {u:.3f}, limite {lim['valore']:.2f} W/m2K (senza ponti termici)", tipo=LEGGE, rif=lim["fonte"])
+        if p.get("verifica_termica") and energia in (None, "riqualificazione"):
             u = trasmittanza(p, regole)
             if u is None:
                 dico("NON VERIFICATO", f"{cod}: trasmittanza, mancano tipo, zona, spessori o lambda (per le intercapedini: resistenza), o l'intervento non è una riqualificazione", tipo=LEGGE, rif=DM_TERMICO)
@@ -144,6 +169,10 @@ def controlla_pacchetti(regole):
                 dico("OK" if u[0] <= u[1] else "AVVISO",
                      f"{cod}: U stimata {u[0]:.3f}, limite {u[1]:.2f} W/m2K (zona {regole['zona_climatica']}, senza ponti termici)", tipo=LEGGE, rif=DM_TERMICO)
                 u_locale(p, regole, u[0])
+    if ignoti:
+        dico("NON VERIFICATO", f"{', '.join(ignoti)}: non è indicato se {'è portante' if len(ignoti) == 1 else 'sono portanti'}")
+    if energia not in (None, "riqualificazione") and any(p.get("verifica_termica") for p in regole["pacchetti"]):
+        dico("NON VERIFICATO", f"intervento energetico '{energia}': i limiti di trasmittanza per singolo elemento non si applicano, conta il coefficiente globale H'T, che non viene calcolato. Vedere la Legge 10", tipo=LEGGE, rif=DM_TERMICO)
 
 
 PER_COLORE = set()  # layer da dividere per colore: "cappotto" diventa "cappotto#43"
@@ -554,7 +583,13 @@ def sottotetto(loc, area, tipo, regole, c, rag, contorno=None, k=1.0):
     norme = locali_norme(regole, "sottotetto_altezza_media" + ("_servizi" if tipo in SERVIZI else ""), "sottotetto")
     if not norme:
         return False
-    dico("NON VERIFICATO", f"{nome}: applicato il regime del recupero dei sottotetti. Confermare con il Comune che edificio, data e intervento vi rientrino", c, rag, LEGGE, norme[0][1])
+    fonte = (regole.get("recupero_sottotetto") or {}).get("fonte")
+    if not regole.get("_regime_detto"):
+        regole["_regime_detto"] = True
+        if fonte:
+            dico("OK", "applicato il regime del recupero dei sottotetti, indicato dal tecnico nella pratica", tipo=LEGGE, rif=fonte)
+        else:
+            dico("NON VERIFICATO", "applicato il regime del recupero dei sottotetti. Confermare con il Comune che edificio, data e intervento vi rientrino", tipo=LEGGE, rif=norme[0][1])
     h, come = altezza_media(loc, contorno, k)
     for m, r in norme:
         if h is None:
@@ -704,13 +739,16 @@ def controlla_dxf(doc, regole, k):
         dico("AVVISO", f"{zero} oggetti sul layer 0")
     tol = regole.get("tolleranza_mm", 2)
     attesi = {}
+    mancano = []
     for p in regole["pacchetti"]:
-        senza = [f"'{s['nome']}'" for s in p["strati"] if not s.get("layer")]
+        senza = [s["nome"] for s in p["strati"] if not s.get("layer")]
         for s in p["strati"]:
             if s.get("layer") and s.get("spessore_mm") is not None:
                 attesi.setdefault(s["layer"], []).append((p, s))
         if senza:
-            dico("NON VERIFICATO", f"{p['codice']}: {', '.join(senza)} senza layer, non misurat{'o' if len(senza) == 1 else 'i'}")
+            mancano.append(f"{p['codice']} ({', '.join(senza)})")
+    if mancano:
+        dico("NON VERIFICATO", "strati senza layer, spessore non misurato nel disegno: " + "; ".join(mancano))
     for lay, voci in attesi.items():
         previsti = sorted({s["spessore_mm"] for _, s in voci})
         eti = ", ".join(f"{p['codice']} '{s['nome']}'" for p, s in voci) + f" ({lay})"
@@ -718,12 +756,12 @@ def controlla_dxf(doc, regole, k):
         testo = " o ".join(f"{p:g}" for p in previsti)
         segs, archi = per_layer.get(lay.lower(), ([], []))
         massimo = max(3 * previsti[-1], previsti[-1] + 200)
-        buoni, diversi = Counter(), {}
+        buoni, diversi, soli = Counter(), {}, []
         for d, x, y, l in misura_segmenti(segs, k) + misura_archi(archi, k):
             if d is None or d > massimo:
                 # Le testate sono lunghe quanto lo spessore: un lato più lungo senza faccia opposta va segnalato.
                 if l > 1.5 * previsti[-1]:
-                    dico("NON VERIFICATO", f"{eti}: lato di {l:.0f} mm senza faccia opposta, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
+                    soli.append((l, x, y))
                 continue
             vicino = min(previsti, key=lambda p: abs(p - d))
             if abs(vicino - d) <= tol:
@@ -739,6 +777,12 @@ def controlla_dxf(doc, regole, k):
                     u = trasmittanza(p, regole, {p["strati"].index(s): d})
                     if u and u[0] > u[1]:
                         dico("AVVISO", f"{p['codice']}: con '{s['nome']}' a {d:.0f} mm, U stimata {u[0]:.3f}, limite {u[1]:.2f} W/m2K, vicino a ({x:.3f}, {y:.3f})", (x, y), 2 * previsti[-1] / k, LEGGE, DM_TERMICO)
+        if len(soli) > 3:
+            l, x, y = max(soli)
+            soli = []
+            dico("NON VERIFICATO", f"{eti}: più lati senza faccia opposta, il più lungo di {l:.0f} mm vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
+        for l, x, y in soli:
+            dico("NON VERIFICATO", f"{eti}: lato di {l:.0f} mm senza faccia opposta, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k)
         for gruppo in diversi.values():
             if len(gruppo) <= 4:
                 for d, x, y, l in gruppo:
@@ -903,7 +947,7 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
         print(f"Piante allineate: spostamento {dx/k0:.1f}, {dy/k0:.1f} unità, ritrovato il {quota:.0%} dei lati di muro")
         sposta = (dx / k0, dy / k0)
     # Lati di muro nei due stati: se il bordo di una zona è ancora tutto disegnato, lì non è cambiato nulla.
-    def tratti(doc, zona, k, d=(0, 0)):
+    def tratti(doc, zona, k, d=(0, 0), scegli=scegli):
         prec = ZONE.pop(id(doc), None)
         if zona:
             ZONE[id(doc)] = zona
@@ -916,6 +960,8 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
     from shapely.geometry import MultiLineString
     d0 = (sposta[0] * k0, sposta[1] * k0) if sposta else (0, 0)
     linee0, linee1 = tratti(prima, zona_prima, k0, d0), tratti(dopo, ZONE.get(id(dopo)), k1).buffer(8)
+    # Dove nello stato precedente c'era già un infisso non è stato tolto un muro: è il vano di una finestra o porta.
+    infissi0 = tratti(prima, zona_prima, k0, d0, lambda n: re.search(r"infiss|serrament|finestr|window|glaz", n))
     if sposta and any(sposta):
         from shapely.affinity import translate
         a = {n: [(translate(g, sposta[0] * k0, sposta[1] * k0), d) for g, d in v] for n, v in a.items()}
@@ -940,6 +986,9 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
                 continue
             x, y = g.minimum_rotated_rectangle.exterior.coords.xy
             lati = sorted(math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) for i in (0, 1))
+            if max(lati[1], 1) < 6000 and infissi0.intersection(g).length > 1.6 * lati[1]:
+                vani.append(lati[1])
+                continue
             c = g.representative_point()
             rimossi.append([(u / k1, v / k1) for u, v in g.exterior.coords])
             if insieme:
@@ -953,6 +1002,7 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
             n = f"{len(gruppo)} tratti, circa {sum(q[0] for q in gruppo):.1f} m in tutto" if len(gruppo) > 1 else f"1 tratto, circa {gruppo[0][0]:.1f} m"
             dico(livello, f"{frase} ({n}), il più lungo vicino a ({c.x/k1:.3f}, {c.y/k1:.3f}){insieme[0]}", (c.x / k1, c.y / k1), 250 / k1, STRUTTURA, insieme[1])
 
+    vani = []
     n0 = len(esiti)
     manca = a_port.difference(b_port.buffer(5, join_style=2))
     segnala(manca.difference(b_tutto.buffer(5, join_style=2)), "ERRORE", "FERMARSI: elemento portante rimosso o ridotto")
@@ -970,6 +1020,8 @@ def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
         segnala(sottili, "NON VERIFICATO", "pareti sottili rimosse o ridotte, il tecnico confermi che non siano portanti", ("", RIF_STRUTTURA))
     if len(esiti) == n0 and not a_port.is_empty:
         dico("OK", "confronto: nessuna rimozione rilevata tra gli elementi riconosciuti", tipo=STRUTTURA, rif="Confronto prima/dopo")
+    if vani:
+        print(f"Vani di finestre o porte già esistenti, non contati come muri tolti: {len(vani)}")
     print("Layer trattati come portanti: " + (", ".join(sorted(portanti & set(a))) or "nessuno"))
 
 

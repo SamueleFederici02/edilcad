@@ -49,6 +49,8 @@
   "norme_locali": [],
   "intervento": null,
   "pareti_non_portanti": null,
+  "intervento_energetico": null,
+  "recupero_sottotetto": null,
   "zona_climatica": null,
   "ags_slv_g": null,
   "layer_portanti": [
