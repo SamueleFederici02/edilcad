@@ -31,9 +31,10 @@ I PDF originali non sono copiati qui: si scaricano dalla pagina della delibera.
 | Cappotto da 14 cm | 13,17 m² | 15,40 m² | altezza 2,70 o 2,80 m; porta non tolta nel computo |
 | Pareti in forati, tutte | 24,71 m² | 32,10 m² | altezza 2,70 o 3,00 m; porte non tolte; tramezzi lunghi 2,39 o 2,60 m |
 | Muro in Poroton da 25 cm | 16,94 m² | 15,40 m² | altezza 3,08 o 2,80 m |
+| Pavimento e controsoffitto dei servizi | 12,43 m² | 14,30 m² | il computo usa un rettangolo da 2,60 × 5,50 m, tramezzi compresi |
 | Taglio del muro portante | 1,36 m³ | 2,16 m³ | luce netta della porta, o foro più largo per il telaio in acciaio |
 
-Le lunghezze coincidono, tranne quella dei tramezzi. Contano soprattutto altezze e modo di togliere i vani: vanno decisi prima di confrontare due computi.
+Le lunghezze delle pareti coincidono, tranne quella dei tramezzi. Pavimento e controsoffitto sono stati aggiunti dopo aver letto il computo. Contano soprattutto altezze e modo di togliere i vani: vanno decisi prima di confrontare due computi.
 
 **Differenze tra i documenti:** sono gli otto punti della tavola in alto. Sono domande, non errori accertati: la spiegazione può stare in documenti non letti.
 

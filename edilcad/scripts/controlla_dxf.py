@@ -462,7 +462,7 @@ def controlla_locali(doc, regole, k):
     muri = None
     try:
         from shapely.geometry import Polygon
-        from shapely.ops import unary_union
+        unary_union = unione_sicura
         nomi = {s["layer"].lower() for p in regole["pacchetti"] for s in p["strati"] if s.get("layer")}
         muri = unary_union([g for v in ingombri(doc, k, lambda n: n in nomi).values() for g, _ in v]).buffer(0)
     except ImportError:
@@ -809,7 +809,11 @@ def controlla_dxf(doc, regole, k):
         # Dal punto medio al segmento, per evidenziare sulla pianta tutto il muro e non un punto solo.
         lato = {(round((a[0] + a[2]) / 2 * k), round((a[1] + a[3]) / 2 * k)): tuple(a) for a in segs}
         evidenzia = lambda gruppo: [lato[q] for q in ((round(g[1] * k), round(g[2] * k)) for g in gruppo) if q in lato]
-        for d, x, y, l in misura_segmenti(segs, k) + misura_archi(archi, k):
+        tutte = misura_segmenti(segs, k) + misura_archi(archi, k)
+        for d, x, y, l in tutte:
+            # Pezzo di muro più corto del suo spessore: si misura la sua lunghezza, non lo spessore, che è l'altro lato ed è giusto.
+            if d is not None and d < l and any(abs(p - l) <= tol for p in previsti) and sum(abs(l2 - d) <= tol and math.hypot(x2 - x, y2 - y) * k < l for _, x2, y2, l2 in tutte) >= 2:
+                continue
             if d is None or d > massimo:
                 # Le testate sono lunghe quanto lo spessore: un lato più lungo senza faccia opposta va segnalato.
                 if l > 1.5 * previsti[-1]:
@@ -995,7 +999,7 @@ def allinea(doc0, z0, doc1, z1, scegli, k0, k1):
 
 def confronta(prima, dopo, regole, k0, k1, zona_prima=None, sposta=None):
     """Segnala gli elementi portanti, o forse portanti, presenti in 'prima' e assenti in 'dopo'."""
-    from shapely.ops import unary_union
+    unary_union = unione_sicura
     portanti, leggeri, esclusi = set(), set(), set()
     for x in regole.get("layer_portanti", []):
         portanti.add(x.lower())
@@ -1272,7 +1276,7 @@ def copertura(regole, confronto, legge10):
     v.append(("Quali muri sono portanti", PARTE if noti or regole.get("pareti_non_portanti") else NO, "usate le indicazioni fornite, non verificate" if noti or regole.get("pareti_non_portanti") else "il disegno non lo dice e nessun documento è stato indicato"))
     if loc:
         v.append(("Superfici e altezze delle stanze", SI if len(STANZE) == len(loc) else PARTE if STANZE else NO, f"{len(STANZE)} stanze su {len(loc)}; le altezze sono quelle dichiarate, non misurate sul posto"))
-        fin = [x for x in loc if x.get("finestre")]
+        fin = [x for x in loc if x.get("finestre") or x.get("finestra_m2")]
         v.append(("Finestre e luce", PARTE if fin else NO, f"rapporto finestra/pavimento in {len(fin)} stanze; luce diurna media non calcolata" if fin else "finestre non indicate"))
     else:
         v += [("Superfici e altezze delle stanze", NO, "stanze non indicate"), ("Finestre e luce", NO, "stanze non indicate")]
@@ -1420,6 +1424,31 @@ def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=(), dati=None):
             plt.close(f)
 
 
+def controlla_coerenza(doc, regole, k):
+    """Isolante mancante, muri staccati, doppi o storti, finestre diverse dal disegno."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import coerenza_disegno as D
+    except ImportError:
+        dico("NON VERIFICATO", "manca shapely: non controllato se i muri sono completi e collegati", tipo=DISEGNO)
+        return
+    D.Q.C.ZONE.update(ZONE)
+    D.Q.C.PER_COLORE.update(PER_COLORE)
+    try:
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            trovati = D.controlla(doc, regole, k, isolante)
+    except Exception as e:
+        dico("NON VERIFICATO", f"controllo dei muri incompleti non riuscito: {type(e).__name__}", tipo=DISEGNO)
+        return
+    for testo, p, tipo in trovati:
+        if p is None:
+            dico("NON VERIFICATO", testo, tipo=CAPITOLATO)
+        else:
+            x, y = p[0] / k, p[1] / k
+            dico("AVVISO", f"{testo}, vicino a ({x:.3f}, {y:.3f})", (x, y), 300 / k, CAPITOLATO if tipo == "CAPITOLATO" else DISEGNO)
+
+
 def misure(doc, regole, k, prima):
     """Stanze e quantità per il report. Un problema qui non deve impedire il resto del controllo."""
     try:
@@ -1496,6 +1525,8 @@ def pagine_misure(pdf, plt, dati, regole, nota):
         note = (["Stanze con altezza media: il volume è superficie per altezza media, calcolata sulle parti oltre 1,80 m."] if any(x[4] for x in s) else []) + ["Misure prese dal disegno, senza sfridi, spallette e prezzi. Le altezze sono quelle dichiarate, non misurate sul posto."]
         if dati.get("catastale"):
             note.append(f"Superficie catastale stimata: {it(dati['catastale'], 0)} m² (DPR 138/1998). Quella ufficiale è in visura.")
+        if regole.get("nota_misure"):
+            note.insert(0, regole["nota_misure"])
         for n in dati["avvisi"]:
             # "M1: ..." o "M1 Isolante: ..." diventano il nome della parete.
             c = re.match(r"([^\s:]+)(?=[:\s])", n)
@@ -1503,6 +1534,14 @@ def pagine_misure(pdf, plt, dati, regole, nota):
         tabella("Avvertenze", [("", .04, 0, 150)], [(n,) for n in dict.fromkeys(note)])
     pdf.savefig(st["f"])
     plt.close(st["f"])
+
+
+def unione_sicura(geometrie):
+    """Unione su una griglia di un centesimo di mm. Senza, con lati quasi coincidenti (piante ruotate) un pezzo di muro può sparire."""
+    from shapely import set_precision, union_all
+    from shapely.geometry import Polygon
+    g = [set_precision(x, 0.01) for x in geometrie if x is not None and not x.is_empty]
+    return union_all(g, grid_size=0.01) if g else Polygon()
 
 
 def riquadro(z):
@@ -1569,6 +1608,7 @@ def main():
         confronta(prima, doc, regole, k0, k, o.zona_prima and riquadro(o.zona_prima), o.sposta_prima)
     if doc:
         controlla_dxf(doc, regole, k)
+        controlla_coerenza(doc, regole, k)
         if o.legge10:
             controlla_legge10(o.legge10)
         coperto = copertura(regole, o.confronta, o.legge10)

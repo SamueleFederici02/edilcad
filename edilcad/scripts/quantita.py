@@ -3,16 +3,17 @@
 
   quantita.py disegno.dxf regole.json [--csv computo.csv] [--unita mm|cm|m]
 """
-import argparse, csv, json, math, os, sys
+import argparse, csv, json, math, os, re, sys
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import controlla_dxf as C
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
+unary_union = C.unione_sicura
 
 avvisi = []
 stanze = []  # (nome, superficie m2, altezza mm, perimetro m, altezza media?), riempita da superfici()
 totali = {}
+contorni_stanze = []  # (locale delle regole, poligono in mm)
 
 
 def avviso(t):
@@ -22,7 +23,7 @@ def avviso(t):
 
 def contorni(doc, k, layer):
     """Poligoni chiusi in mm di un layer e numero di altri oggetti."""
-    pol, altri = [], 0
+    pol, altri, lung = [], 0, 0.0
     for lay, e in C.espandi(doc.modelspace()):
         if lay.lower() != layer.lower() or e.dxftype() in ("TEXT", "MTEXT", "HATCH", "DIMENSION"):
             continue
@@ -32,6 +33,11 @@ def contorni(doc, k, layer):
             pol.append(p if p.is_valid else p.buffer(0))
         else:
             altri += 1
+            lung += sum(math.hypot(x[2] - x[0], x[3] - x[1]) for x in s) * k
+    # Un isolante disegnato solo come riempimento: vale il suo contorno, con la stessa soglia del controllo.
+    pieni = campiture(doc, k, layer)
+    if pieni and lung + sum(p.length for p in pol) < 0.5 * sum(p.length for p in pieni):
+        return pieni, 0
     return pol, altri
 
 
@@ -60,16 +66,113 @@ def materiale(doc, k, layer):
 
 
 def spessore_reale(mat):
-    """Spessore medio in mm delle strisce disegnate, da area e perimetro. Vale per tratti dritti o ad angolo retto."""
-    a = l = 0.0
+    """Spessore in mm più frequente, a parità di lunghezza, tra le facce parallele del materiale."""
+    segs = []
     for g in getattr(mat, "geoms", [mat]):
-        if g.is_empty:
+        for an in [g.exterior, *g.interiors] if not g.is_empty else []:
+            c = list(an.simplify(0.5).coords)
+            segs += [(*a, *b) for a, b in zip(c, c[1:])]
+    per = Counter()
+    for t, _, _, l in C.misura_segmenti(segs, 1):
+        if t and l > t:  # le testate sono lunghe quanto lo spessore
+            per[round(t)] += l
+    if not per:
+        return None
+    t0 = max(per, key=lambda t: sum(l for u, l in per.items() if abs(u - t) <= 2))
+    vicini = {u: l for u, l in per.items() if abs(u - t0) <= 2}
+    return sum(u * l for u, l in vicini.items()) / sum(vicini.values())
+
+
+def campiture(doc, k, layer):
+    """Poligoni in mm dei riempimenti di un layer (anche "layer#colore")."""
+    from shapely.ops import polygonize
+    fuori = []
+    for lay, e in C.espandi(doc.modelspace()):
+        if lay.lower() != layer.lower() or e.dxftype() != "HATCH":
             continue
-        m = g.length / 2
-        # Striscia aperta: area = t * L e mezzo perimetro = t + L. Anello: mezzo perimetro = L.
-        t = g.area / m if g.interiors else (m - math.sqrt(max(0.0, m * m - 4 * g.area))) / 2
-        a, l = a + g.area, l + g.area / t
-    return a / l if l else None
+        bordo = [LineString([(a * k, b * k), (c * k, d * k)]) for a, b, c, d in C.bordo_campitura(e) if math.hypot(c - a, d - b) * k > 0.01]
+        fuori += [p for p in polygonize(unary_union(bordo))]
+    return fuori
+
+
+def altezze_falda(loc, punti, k):
+    """Altezza in mm e pendenza (secante) sotto la falda più bassa, per punti in mm. None se mancano le falde."""
+    import numpy as np
+    if not loc.get("piani_falda"):
+        return None
+    h = sec = None
+    for f in loc["piani_falda"]:
+        (ax, ay), (bx, by) = [[c * k for c in f[q]["punto"]] for q in ("alta", "bassa")]
+        d = math.hypot(bx - ax, by - ay)
+        t = np.maximum(0, ((punti[:, 0] - ax) * (bx - ax) + (punti[:, 1] - ay) * (by - ay)) / d ** 2)
+        dh = f["alta"]["h_mm"] - f["bassa"]["h_mm"]
+        z, s = f["alta"]["h_mm"] - dh * t, np.where(t > 0, math.hypot(1, dh / d), 1.0)
+        h, sec = (z, s) if h is None else (np.minimum(h, z), np.where(z < h, s, sec))
+    return h, sec
+
+
+def pareti_in_falda(mat, k, distanza=60, passo=20):
+    """(metri, m2) delle pareti che toccano il materiale, nelle stanze con altezza variabile nota."""
+    import numpy as np
+    from shapely import contains_xy
+    m = m2 = 0.0
+    for loc, pol in contorni_stanze:
+        if not loc.get("piani_falda"):
+            continue
+        c = list(pol.exterior.coords)
+        verso = 1 if pol.exterior.is_ccw else -1
+        for a, b in zip(c, c[1:]):
+            l = math.dist(a, b)
+            if l < passo:
+                continue
+            n = round(l / passo)
+            t = (np.arange(n) + .5) / n
+            q = np.column_stack([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+            # Si guarda subito fuori dalla stanza, in perpendicolare: così la parete non si allunga agli angoli.
+            fx, fy = verso * (b[1] - a[1]) / l, -verso * (b[0] - a[0]) / l
+            tocca = np.zeros(n, bool)
+            for d in (3, distanza / 2, distanza):
+                tocca |= contains_xy(mat, q[:, 0] + fx * d, q[:, 1] + fy * d)
+            if tocca.any():
+                h = altezze_falda(loc, q[tocca], k)[0]
+                m += tocca.sum() * l / n / 1000
+                m2 += float(h.sum()) * l / n / 1e6
+    return m, m2
+
+
+def orizzontale(p, k):
+    """m2 di un pavimento, soffitto o tetto sulle stanze indicate. Il tetto segue la pendenza delle falde."""
+    import numpy as np
+    from shapely import contains_xy
+    quali = p.get("stanze")
+    if not quali:
+        avviso(f"{p['codice']}: indicare in quali stanze si trova (\"stanze\": \"tutte\" oppure un elenco)")
+        return None
+    scelti = [(l, g) for l, g in contorni_stanze if quali == "tutte" or l["nome"] in quali]
+    mancano = [] if quali == "tutte" else [n for n in quali if n not in {l["nome"] for l, _ in scelti}]
+    if mancano or not scelti:
+        avviso(f"{p['codice']}: stanze non trovate: {', '.join(mancano) or 'tutte'}")
+        return None
+    tot, piane = 0.0, []
+    for l, g in scelti:
+        f = 1.0
+        if p.get("tipo") == "copertura":
+            if p.get("pendenza_percento") is not None:
+                f = math.hypot(1, p["pendenza_percento"] / 100)
+            else:
+                x0, y0, x1, y1 = g.bounds
+                x, y = np.meshgrid(np.arange(x0 + 25, x1, 50), np.arange(y0 + 25, y1, 50))
+                q = contains_xy(g, x.ravel(), y.ravel())
+                r = altezze_falda(l, np.column_stack([x.ravel()[q], y.ravel()[q]]), k)
+                if r is None:
+                    piane.append(l["nome"])
+                else:
+                    f = float(r[1].mean())
+        tot += g.area / 1e6 * f
+    if piane:
+        avviso(f"{p['codice']}: pendenza non indicata in {', '.join(piane)}, contata la superficie in pianta")
+    avviso(f"{p['codice']}: contate solo le stanze indicate, senza muri, soglie, sporgenze e sovrapposizioni")
+    return tot
 
 
 def demolizioni(prima, doc, k, reg, righe):
@@ -148,6 +251,7 @@ def superfici(doc, k, reg, muri):
             nota = "  (sotto 1,50 m: esclusa dalla catastale)"
         print(f"  {l['nome']:<20}{t[0].area/1e6:8.2f} m2{nota}")
         tot += t[0].area / 1e6
+        contorni_stanze.append((l, t[0]))
         media = None if h else C.altezza_media(l, [(x / k, y / k) for x, y in t[0].exterior.coords[:-1]], k)[0]
         stanze.append((l["nome"], t[0].area / 1e6, h or media, t[0].length / 1000, bool(media)))
         if h is None or h >= 1500:
@@ -208,13 +312,23 @@ def superfici(doc, k, reg, muri):
     return perim
 
 
+def divisi_per_colore(reg):
+    """Strati indicati come "layer#colore": quei layer si leggono divisi per colore."""
+    C.PER_COLORE.update(s["layer"].rsplit("#", 1)[0].lower() for p in reg["pacchetti"] for s in p["strati"] if "#" in str(s.get("layer") or ""))
+
+
 def computo(doc, k, reg, perim, prima=None):
     righe = []
     print("\nCOMPUTO")
     decl = reg.get("aperture", [])
     for p in reg["pacchetti"]:
         if p.get("tipo") not in ("parete", "tramezzo"):
-            avviso(f"{p['codice']}: {p.get('tipo')}, quantità non calcolate (solo le pareti)")
+            sup = orizzontale(p, k) if p.get("tipo") in ("pavimento", "copertura", "soffitto", "solaio") else avviso(f"{p['codice']}: tipo '{p.get('tipo')}' non computato")
+            for s in p["strati"] if sup else []:
+                if re.search(r"\baria\b|intercapedine", s["nome"], re.I) or (p.get("computa") and s["nome"] not in p["computa"]):
+                    continue
+                sp = s.get("spessore_mm")
+                righe.append((p["codice"], s["nome"], sp, None, sup, sup * sp / 1000 if sp else None, s.get("fonte") or "", "misurato"))
             continue
         h, mis = p.get("altezza_mm"), []
         for s in p["strati"]:
@@ -233,7 +347,17 @@ def computo(doc, k, reg, perim, prima=None):
         combac = len(trov) == len(dich) and all(abs(x - y) <= 20 for x, y in zip(trov, dich))
         print(f"  {p['codice']}: vani misurati nel disegno: {', '.join(f'{x/1000:.2f} m' for x in trov) or 'nessuno'}")
         if h is None:
-            avviso(f"{p['codice']}: altezza non indicata, quantità non calcolate")
+            m, m2 = pareti_in_falda(m0, k)
+            if not m:
+                avviso(f"{p['codice']}: altezza non indicata, quantità non calcolate")
+                continue
+            t = spessore_reale(m0) or s0["spessore_mm"]
+            tutta = m0.area / t / 1000
+            avviso(f"{p['codice']}: altezza variabile. Calcolati {m:.1f} m di parete su circa {tutta:.1f}, dove l'altezza è nota; parti sopra e sotto finestre e porte escluse")
+            for s in p["strati"]:
+                sp = t if s is s0 else s.get("spessore_mm")
+                if sp and not (p.get("computa") and s["nome"] not in p["computa"]):
+                    righe.append((p["codice"], s["nome"], sp, m, m2, m2 * sp / 1000, s.get("fonte") or "", "misurato" if s is s0 else f"stimato su {s0['nome']}"))
             continue
         if not combac:
             avviso(f"{p['codice']}: aperture dichiarate {dich or 'nessuna'} diverse da quelle misurate {trov or 'nessuna'}: parti sopra e sotto i vani NON calcolate")
@@ -281,7 +405,8 @@ def computo(doc, k, reg, perim, prima=None):
 def per_report(doc, k, reg, prima=None):
     """Dati per la pagina "Misure e quantità" di controlla_dxf.py: stanze, righe del computo, avvisi."""
     import contextlib, io
-    avvisi.clear(), stanze.clear(), totali.clear()
+    avvisi.clear(), stanze.clear(), totali.clear(), contorni_stanze.clear()
+    divisi_per_colore(reg)
     with contextlib.redirect_stdout(io.StringIO()):
         muri = [materiale(doc, k, x) for x in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer"))]
         avvisi.clear()
@@ -309,6 +434,7 @@ def main():
         a.error(f"l'unità dichiarata nel file sembra sbagliata: verificare una quota e ripetere con --unita {C.unita_probabile(doc, k)}")
     with open(o.regole, encoding="utf-8") as fp:
         reg = json.load(fp)
+    divisi_per_colore(reg)
     muri = [materiale(doc, k, x) for x in dict.fromkeys(s["layer"] for p in reg["pacchetti"] for s in p["strati"] if s.get("layer"))]
     avvisi.clear()
     perim = superfici(doc, k, reg, muri)

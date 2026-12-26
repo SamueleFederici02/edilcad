@@ -191,6 +191,95 @@
      "fonte": "Quote della tavola 3/b (540 - 150 - 189 - 181 = 20 cm per due tramezzi)"
     }
    ]
+  },
+  {
+   "codice": "P2",
+   "descrizione": "Pavimento dei servizi",
+   "tipo": "pavimento",
+   "portante": null,
+   "verifica_termica": false,
+   "spessore_totale_mm": 430,
+   "stanze": [
+    "Servizio operai",
+    "Spogliatoio",
+    "Servizio pubblico"
+   ],
+   "computa": [
+    "XPS",
+    "Piastrelle"
+   ],
+   "strati": [
+    {
+     "nome": "Piastrelle",
+     "spessore_mm": 10,
+     "lambda": 1.3,
+     "layer": null,
+     "fonte": "Legge 10, scheda P2, pag. 145 del PDF"
+    },
+    {
+     "nome": "Sottofondo alleggerito",
+     "spessore_mm": 40,
+     "lambda": 0.291,
+     "layer": null,
+     "fonte": "Legge 10, scheda P2, pag. 145 del PDF"
+    },
+    {
+     "nome": "XPS",
+     "spessore_mm": 100,
+     "lambda": 0.035,
+     "layer": null,
+     "fonte": "Legge 10, scheda P2, pag. 145 del PDF"
+    },
+    {
+     "nome": "Calcestruzzo",
+     "spessore_mm": 80,
+     "lambda": 1.26,
+     "layer": null,
+     "fonte": "Legge 10, scheda P2, pag. 145 del PDF"
+    },
+    {
+     "nome": "Intercapedine igloo",
+     "spessore_mm": 150,
+     "lambda": null,
+     "layer": null,
+     "fonte": "Legge 10, scheda P2, pag. 145 del PDF"
+    },
+    {
+     "nome": "Magrone",
+     "spessore_mm": 50,
+     "lambda": 0.7,
+     "layer": null,
+     "fonte": "Legge 10, scheda P2, pag. 145 del PDF"
+    }
+   ]
+  },
+  {
+   "codice": "CS",
+   "descrizione": "Controsoffitto dei servizi",
+   "tipo": "soffitto",
+   "portante": null,
+   "verifica_termica": false,
+   "stanze": [
+    "Servizio operai",
+    "Spogliatoio",
+    "Servizio pubblico"
+   ],
+   "strati": [
+    {
+     "nome": "Lana di vetro",
+     "spessore_mm": 160,
+     "lambda": 0.037,
+     "layer": null,
+     "fonte": "Computo, voce 113"
+    },
+    {
+     "nome": "Cartongesso",
+     "spessore_mm": 10,
+     "lambda": 0.21,
+     "layer": null,
+     "fonte": "Computo, voce 115"
+    }
+   ]
   }
  ],
  "locali": {
@@ -298,6 +387,30 @@
    "unita": "m2",
    "valore": 15.4,
    "nota": "Computo: altezza 2,80 m invece di 3,08"
+  },
+  {
+   "voce": "Isolante del pavimento (due strati nel computo)",
+   "righe": [
+    [
+     "P2",
+     "XPS"
+    ]
+   ],
+   "unita": "m2",
+   "valore": 14.3,
+   "nota": "Computo: rettangolo da 2,60 x 5,50 m, tramezzi compresi"
+  },
+  {
+   "voce": "Controsoffitto",
+   "righe": [
+    [
+     "CS",
+     "Cartongesso"
+    ]
+   ],
+   "unita": "m2",
+   "valore": 14.3,
+   "nota": "Computo: rettangolo da 2,60 x 5,50 m, tramezzi compresi"
   },
   {
    "voce": "Taglio del muro portante",

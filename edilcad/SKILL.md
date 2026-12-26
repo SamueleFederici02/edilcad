@@ -131,6 +131,7 @@ L'ultima pagina del PDF, e la sezione `COPERTURA` a schermo, dice cosa è stato 
 - `ERRORE`: misura o dato in contrasto con le regole.
 - `AVVISO`: da valutare dal tecnico. Un isolante **più spesso** del previsto è un avviso, più sottile è un errore: il primo toglie solo un po' di spazio, il secondo isola meno. Fanno eccezione i risvolti accanto agli infissi, più sottili per forza: escono come `NON VERIFICATO` (vedi [references/capitolato.md](references/capitolato.md)).
 - Ogni riga dice da dove nasce la regola: **Struttura** (elementi portanti toccati, serve il progetto strutturale), **Legge** (con decreto e articolo), **Capitolato** (con la voce indicata in `fonte`) o **Disegno** (convenzioni, quote). Non presentare mai uno scarto dal capitolato come violazione di legge.
+- Gli avvisi "manca isolante", "il muro si ferma a", "disegnato due volte", "facce non parallele" e "finestre dichiarate" indicano un disegno incompleto o incoerente: guardare il punto sulla pianta prima di chiamarlo errore, perché può essere una nicchia o una scelta voluta.
 - `NON VERIFICATO`: lo script non ha potuto misurare. **Non equivale a "a posto"**.
 
 Lo script misura facce parallele e archi concentrici sullo stesso layer, e confronta le quote lineari scritte a mano con la misura reale. Segnala i lati lunghi senza faccia opposta. Non misura spline, retini senza contorno e tratti più corti di una volta e mezza lo spessore; se un lato fronteggia spessori diversi considera solo il più vicino. Questi casi vanno controllati a mano.

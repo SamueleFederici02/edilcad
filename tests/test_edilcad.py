@@ -249,7 +249,7 @@ class Prove(unittest.TestCase):
         self.assertIn("FERMARSI", o)
         self.assertIn("misurati 140.0 mm, previsti 120", o)
         self.assertRegex(o, r"AVVISO +Servizio pubblico: spazio di fianco al WC, dal suo asse 93 cm, minimo 100 cm")
-        self.assertIn("Totale: 30 OK, 2 ERRORE, 4 AVVISO, 10 NON VERIFICATO", o)
+        self.assertIn("Totale: 31 OK, 2 ERRORE, 4 AVVISO, 11 NON VERIFICATO", o)
         q = lancia("quantita.py", f("progetto.dxf"), f("regole.json"), "--prima", f("stato-di-fatto.dxf")).stdout
         # Isolante disegnato 14 cm invece di 12: i metri quadri sono quelli della parete, 13,17.
         self.assertRegex(q, r"EPS con grafite +140 +4,70 +13,17")
@@ -260,6 +260,47 @@ class Prove(unittest.TestCase):
             for atteso in ("Misure e quantità", "Totale delle stanze indicate", "36,24", "Confronto con il computo del progetto", "14%"):
                 self.assertIn(atteso, t)
             self.assertNotIn("Non calcolate:", t)
+
+    def test_quantita_riempimenti_falde_e_orizzontali(self):
+        # Stanza 5 x 4 m, isolante da 10 cm solo a riempimento su due lati, falda da 3,00 a 2,00 m lungo i 4 m.
+        d = ezdxf.new(units=4)
+        for n in ("ISO", "LOC"):
+            d.layers.add(n)
+        m = d.modelspace()
+        for x0, y0, x1, y1 in ((0, -100, 5000, 0), (-100, 0, 0, 4000)):
+            h = m.add_hatch(color=43, dxfattribs={"layer": "ISO"})
+            h.paths.add_polyline_path([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], is_closed=True)
+        m.add_lwpolyline([(0, 0), (5000, 0), (5000, 4000), (0, 4000)], close=True, dxfattribs={"layer": "LOC"})
+        m.add_text("Studio", height=200, dxfattribs={"layer": "LOC"}).set_placement((2000, 2000))
+        d.saveas(self.f("fal.dxf"))
+        strato = lambda n, sp, lay=None: {"nome": n, "spessore_mm": sp, "layer": lay, "fonte": "x"}
+        falda = {"alta": {"punto": [2500, 4000], "h_mm": 3000}, "bassa": {"punto": [2500, 0], "h_mm": 2000}}
+        r = self.regole("fal.json", locali={"layer": "LOC", "elenco": [{"nome": "Studio", "tipo": "ripostiglio", "sottotetto": True, "piani_falda": [falda]}]}, pacchetti=[
+            {"codice": "P", "tipo": "parete", "strati": [strato("EPS", 100, "ISO#43")]},
+            {"codice": "V", "tipo": "pavimento", "stanze": "tutte", "strati": [strato("Massetto", 50)]},
+            {"codice": "T", "tipo": "copertura", "stanze": ["Studio"], "strati": [strato("Lana", 200), strato("Aria", 40)]}])
+        o = lancia("quantita.py", self.f("fal.dxf"), r).stdout
+        # Lato basso 5 x 2,00 = 10; lato inclinato 4 x 2,50 = 10. Tetto 20 x radice(1 + 1/16) = 20,62.
+        self.assertRegex(o, r"EPS +100 +9,00 +20,00 +2,00")
+        self.assertRegex(o, r"Massetto +50 +20,00 +1,00")
+        self.assertRegex(o, r"Lana +200 +20,62 +4,12")
+        self.assertNotIn("Aria", o)
+
+    def test_errori_nascosti(self):
+        """Un giro ridotto di errori_nascosti.py: un errore per tipo, piu' le piante corrette."""
+        import contextlib, io
+        import errori_nascosti
+        with contextlib.redirect_stdout(io.StringIO()):
+            ris = errori_nascosti.main(2, 5)
+        self.assertEqual([r for r in ris if r[2] not in ("TROVATO", "PULITO")], [])
+
+    def test_unione_non_perde_pezzi(self):
+        # Pianta ruotata di 23 gradi: con l'unione semplice spariva un tratto di muro da 550 x 300 mm.
+        import random, errori_nascosti as T, quantita as Q
+        P = T.pianta(random.Random("nessun_errore_con_confronto-9091.9")); P["stile"] = "ruotata di 23"
+        T.scrivi(P, T.regole_di(P), self.f("rot.dxf"))
+        d = ezdxf.readfile(self.f("rot.dxf"))
+        self.assertAlmostEqual(Q.materiale(d, 1, "A-MURO-PORT-M1").area / sum(p.area for p in Q.contorni(d, 1, "A-MURO-PORT-M1")[0]), 1, places=3)
 
     def test_dwg_finto_rifiutato_e_copertura(self):
         with open(self.f("finto.dwg"), "wb") as f:

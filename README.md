@@ -11,13 +11,14 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 ## Cosa fa
 
 - **Controlla gli spessori** di muri, tramezzi e isolanti misurandoli sul DXF e confrontandoli con il capitolato.
+- **Controlla che il disegno stia insieme:** isolante che manca, muri staccati, doppi o storti, finestre diverse da quelle dichiarate.
 - **Cita la fonte di ogni errore:** legge e articolo, regola locale o voce di capitolato.
 - **Ferma le modifiche alle strutture:** confronta il disegno prima e dopo e segnala muri portanti e pilastri tolti o ridotti.
 - **Ricalca una planimetria** da PDF o immagine, riconosce muri, porte e finestre e la sovrappone al foglio per trovare ciò che manca.
 - **Verifica** altezze, superfici, porte e rapporti aeroilluminanti.
 - **Calcola** superficie calpestabile, stima catastale, quantità e demolizioni.
 
-- **Riassume le misure in tabelle** nel report: stanze, pareti, demolizioni e confronto con il computo.
+- **Riassume le misure in tabelle** nel report: stanze, pareti, pavimenti, soffitti, tetto, demolizioni e confronto con il computo.
 - **Prepara una tavola con le domande** per il tecnico, numerate direttamente sulla pianta.
 
 ![Tabelle di misure e quantità nel report](esempi/deposito-bricherasio/misure.png)
@@ -74,6 +75,21 @@ python edilcad/scripts/planimetria.py --help
 
 Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si leggono dalla piantina. Le soglie nazionali sono state raccolte il 24/12/2026 e **non si aggiornano da sole**. In `edilcad/assets/norme/` ci sono le regole già lette, per ora Emilia-Romagna e Piacenza, con fonte, data e avvertenze. In parte provengono da letture automatiche: vanno ricontrollate sul testo ufficiale.
 
+## Quanto è affidabile
+
+`tests/errori_nascosti.py` genera piante casuali, in ognuna inserisce un errore e conta quanti ne vengono trovati: 25 tipi di errore, disegni in mm e cm, a contorni e a linee sciolte, anche ruotati.
+
+| | Prima versione | Ora |
+|---|---|---|
+| Errori trovati | 246 su 300 | 1000 su 1000 |
+| Piante corrette senza falsi allarmi | 24 su 24 | 80 su 80 |
+
+**Va letto con prudenza.** Le piante sono inventate e regolari, c'è un solo errore alla volta, e i controlli che mancavano sono stati aggiunti dopo aver visto quali errori sfuggivano. Su disegni veri, con layer confusi o errori di altro tipo, il risultato sarà peggiore. Il numero dice che i controlli esistenti funzionano, non che trovano ogni errore.
+
+```sh
+python tests/errori_nascosti.py 40 31415
+```
+
 ## Limiti principali
 
 - I DWG vengono convertiti da soli se c'è Node.js (LibreDWG, scaricato da npm al primo uso), `dwg2dxf` o ODA File Converter. Altrimenti serve un DXF.
@@ -81,7 +97,7 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 - Quali muri sono portanti non si può sapere da un disegno. `indizi_portanti.py` confronta più piani e dà solo indizi, mai una conferma.
 - I risvolti accanto agli infissi si riconoscono solo se finestre e porte sono su un layer con un nome riconoscibile (per esempio "serramenti" o "infissi"). Un tratto di parete troppo sottile, lungo meno di 40 cm e attaccato a una finestra, esce come "non verificato" e non come errore.
 - Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, due formati provati finora: Edilclima e un modulo dell'Emilia-Romagna). Non rifà il calcolo.
-- Le quantità nel report riguardano le pareti disegnate con contorni chiusi: tetti, solai, impianti e isolanti disegnati solo a riempimento restano fuori.
+- Le quantità contano solo le stanze e i pacchetti indicati: niente impianti, sfridi, sporgenze del tetto e pezzi speciali. Con altezze variabili i m² delle pareti valgono solo dove l'altezza è nota.
 - Non conosce ancora le regole dei luoghi di lavoro (D.Lgs. 81/2008) e controlla solo in parte i bagni accessibili.
 - Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.
 - Se il report non segnala nulla, non significa che il progetto sia a norma. L'ultima pagina elenca cosa è stato controllato e cosa no.

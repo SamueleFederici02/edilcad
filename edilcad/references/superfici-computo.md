@@ -17,6 +17,15 @@ Il CSV si apre in Excel (separatore `;`, virgola decimale). Uscita 1 = ci sono r
 
 `righe` contiene coppie codice del pacchetto e nome dello strato, che vengono sommate. Calcolare le quantità **prima** di leggere il documento. In `nota` scrivere la causa solo se verificata sulle dimensioni riportate nel documento; altrimenti lasciarla vuota ("Da chiarire").
 
+## Pavimenti, soffitti, tetto e altezze variabili
+
+- Pacchetti di tipo `pavimento`, `soffitto`, `solaio` o `copertura`: aggiungere `"stanze": "tutte"` oppure l'elenco dei nomi. Senza, non si calcolano.
+- La `copertura` segue la pendenza: da `piani_falda` delle stanze o da `"pendenza_percento"`. Conta solo sopra le stanze indicate, senza muri, gronde e sovrapposizioni.
+- `"computa": ["XPS", "Piastrelle"]` limita le quantità a quegli strati, per esempio ai soli materiali nuovi.
+- Pareti senza `altezza_mm` in stanze con `piani_falda`: i m² seguono la falda lungo la parete. L'avviso dice quanti metri sono coperti sul totale.
+- Isolanti disegnati solo a riempimento: funzionano, anche divisi per colore (`"layer": "ISOLANTE#43"`).
+- `"nota_misure"` aggiunge una frase alle avvertenze, per esempio se le stanze indicate non coprono tutta la casa. Dirlo sempre quando è così.
+
 ## Superfici
 
 - **Calpestabile:** somma dei contorni sul layer dei locali, senza muri né soglie delle porte. Se il contorno è disegnato sul muro grezzo, gli intonaci non sono tolti: dirlo.

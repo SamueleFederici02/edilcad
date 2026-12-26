@@ -74,7 +74,7 @@ def sovrapponi(a, b):
 
 def pezzi_distinti(pezzi):
     """Riunisce i rettangoli in pilastri e tratti di muro: [(tipo, poligono, spessore, lunghezza)]."""
-    from shapely.ops import unary_union
+    unary_union = C.unione_sicura
     def lati(g):
         v = list(g.minimum_rotated_rectangle.exterior.coords)
         return sorted((math.dist(v[0], v[1]), math.dist(v[1], v[2])))
@@ -147,7 +147,7 @@ def giudizio(tipo, spessore, quota, struttura):
 
 def analizza(conf, base):
     from shapely.affinity import translate
-    from shapely.ops import unary_union
+    unary_union = C.unione_sicura
     piani = conf["piani"]
     if len(piani) < 2:
         sys.exit("servono almeno due piani")
