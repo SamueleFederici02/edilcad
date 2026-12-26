@@ -2,7 +2,7 @@
 
 Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, con il programma CAD che usi già.
 
-> **Versione sperimentale.** Provata su disegni e scansioni inventati e, per disegno e salvataggio, dentro CADCraft su Windows, sia dalla finestra sia via MCP. Non ancora su lavori reali. Non certifica la conformità alla legge e non sostituisce un tecnico abilitato. **Non usarla per decidere se un muro o un pilastro si può togliere.**
+> **Versione sperimentale.** Provata su disegni e scansioni inventati e, per disegno e salvataggio, dentro CADCraft su Windows, sia dalla finestra sia via MCP. Provata anche su un caso reale: ricalco di un vecchio foglio confrontato con il rilievo, e controllo di una modifica. Un solo caso non basta a garantire i risultati. Non certifica la conformità alla legge e non sostituisce un tecnico abilitato. **Non usarla per decidere se un muro o un pilastro si può togliere.**
 
 ![Report di esempio](esempi/report.png)
 

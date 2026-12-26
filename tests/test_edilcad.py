@@ -57,6 +57,36 @@ class Prove(unittest.TestCase):
         o = lancia("controlla_dxf.py", self.f("nuovo.dxf"), self.f("ok.json")).stdout
         self.assertIn("Soggiorno: un muro occupa", o)
 
+    def test_sagoma_unica_con_angoli_non_da_falsi_allarmi(self):
+        def disegno(nome, punti):
+            d = ezdxf.new(units=4)
+            d.layers.add("MURO-PORTANTE")
+            d.modelspace().add_lwpolyline(punti, close=True, dxfattribs={"layer": "MURO-PORTANTE"})
+            d.saveas(self.f(nome))
+        elle = [(0, 0), (4000, 0), (4000, 3000), (3750, 3000), (3750, 250), (0, 250)]
+        disegno("p.dxf", elle)
+        # Stesso muro con una spalletta in piu': niente e' stato tolto.
+        disegno("d.dxf", [(0, 0), (4000, 0), (4000, 3000), (3750, 3000), (3750, 450), (3270, 450), (3270, 250), (0, 250)])
+        disegno("t.dxf", [(0, 0), (4000, 0), (4000, 1500), (3750, 1500), (3750, 250), (0, 250)])
+        with open(self.f("r.json"), "w") as f:
+            json.dump({"layer_portanti": ["MURO-PORTANTE"], "pacchetti": []}, f)
+        self.assertNotIn("FERMARSI", lancia("controlla_dxf.py", self.f("d.dxf"), self.f("r.json"), "--confronta", self.f("p.dxf")).stdout)
+        self.assertIn("FERMARSI", lancia("controlla_dxf.py", self.f("t.dxf"), self.f("r.json"), "--confronta", self.f("p.dxf")).stdout)
+
+    def test_foglio_diverso_dalla_casa(self):
+        mis = [{"nome": "a", "da": [0, 0], "a": [300, 0], "mm": 5080}, {"nome": "b", "da": [0, 0], "a": [0, 300], "mm": 5080},
+               {"nome": "c", "da": [0, 10], "a": [250, 10], "mm": 4233}, {"nome": "d", "da": [10, 0], "a": [10, 240], "mm": 4400}]
+        p = {"altezza_px": 400, "dpi": 300, "scala": 200, "misure": mis, "muri": [{"da": [0, 0], "a": [300, 0], "spessore_mm": 100}]}
+        def prova():
+            with open(self.f("piano.json"), "w") as f:
+                json.dump(p, f)
+            return lancia("planimetria.py", "disegna", self.f("piano.json"), self.f("piano.dxf"))
+        self.assertIn("Se è giusta, il foglio non corrisponde", prova().stdout)
+        mis[3]["esclusa"] = "ricontrollata sul posto"
+        o = prova()
+        self.assertEqual(o.returncode, 0, o.stdout + o.stderr)
+        self.assertIn("il foglio NON corrisponde alla casa", o.stdout)
+
     def test_originale_mai_sovrascritto(self):
         o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json"), "--segna", self.f("ok.dxf"))
         self.assertEqual(o.returncode, 2)

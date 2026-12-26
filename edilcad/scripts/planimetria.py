@@ -229,7 +229,11 @@ def rileva(o):
 
 def taratura(p, stampa=True, ferma=False):
     """Ritorna (mm per px in x, in y). Minimi quadrati su L^2 = (sx dx)^2 + (sy dy)^2."""
-    mis = p.get("misure", [])
+    # "esclusa": misura ricontrollata sul posto, giusta, ma il foglio è diverso dalla casa.
+    fuori = [m for m in p.get("misure", []) if m.get("esclusa")]
+    mis = [m for m in p.get("misure", []) if not m.get("esclusa")]
+    if fuori and len(mis) < 3:
+        sys.exit("con meno di 3 misure concordi non si può dire che sbaglia il foglio: servono altre misure")
     if not mis:
         if not (p.get("scala") and p.get("dpi")):
             sys.exit("servono misure note, oppure scala nominale e dpi")
@@ -265,7 +269,7 @@ def taratura(p, stampa=True, ferma=False):
                 colpevoli = colpevoli[:1]
         if stampa:
             if len(colpevoli) == 1:
-                print(f"ERRORE  le altre misure concordano: ricontrollare '{mis[colpevoli[0]].get('nome', colpevoli[0])}' (valore o punti)")
+                print(f"ERRORE  le altre misure concordano: ricontrollare '{mis[colpevoli[0]].get('nome', colpevoli[0])}' (valore o punti). Se è giusta, il foglio non corrisponde alla casa in quel punto: aggiungere \"esclusa\": \"motivo\" alla misura")
             else:
                 print("ERRORE  misure in contrasto tra loro: servono altre misure per capire quale è sbagliata")
         if len(colpevoli) == 1:
@@ -283,6 +287,9 @@ def taratura(p, stampa=True, ferma=False):
             d = math.sqrt(a[0] * sx ** 2 + a[1] * sy ** 2)
             stato = "ERRORE" if abs(d - l) > max(50, 0.02 * l) else "OK"
             print(f"{stato:7} {m.get('nome', 'misura')}: nota {l:.0f} mm, sul disegno {d:.0f} mm, scarto {d-l:+.0f}")
+        for m in fuori:
+            d = math.hypot((m["a"][0] - m["da"][0]) * sx, (m["a"][1] - m["da"][1]) * sy)
+            print(f"AVVISO  {m.get('nome', 'misura')}: il foglio NON corrisponde alla casa, {d:.0f} mm contro {m['mm']} misurati ({d-m['mm']:+.0f}). Il disegno segue il foglio: correggere questa zona. Motivo: {m['esclusa']}")
         if p.get("scala") and p.get("dpi"):
             nom = 25.4 / p["dpi"] * p["scala"]
             sc = (sx + sy) / 2 / nom - 1

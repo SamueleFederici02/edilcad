@@ -61,8 +61,22 @@ python3 scripts/planimetria.py verifica pagina.png piano.json pianta.dxf sovrapp
 
    Usare `spessore_mm` quando è misurato, altrimenti `spessore_px`. `dpi` solo se noto (PDF o scansione), mai per uno screenshot.
 5. `disegna` si ferma se le misure si contraddicono. Non modificare una misura per farla tornare: chiedere all'utente di rimisurare.
+   Se una sola misura non torna e, rimisurata, è giusta, **è il foglio a non corrispondere alla casa**: aggiungere `"esclusa": "motivo"` a quella misura (servono almeno altre 3 concordi). Il disegno segue ancora il foglio in quella zona: correggerla con le misure reali o segnalarla.
 6. `verifica` e poi **guardare la sovrapposizione**: blu = riscontrato, rosso = disegnato ma assente sul foglio, viola = sul foglio ma non disegnato. Spiegare ogni voce numerata.
 7. In AutoCAD: aprire il DXF, oppure ridisegnarlo con l'MCP collegato e ripetere `verifica` sul DXF salvato. Lavorare in scala 1:1; la scala si sceglie in stampa.
+
+## Fogli vecchi disegnati a mano
+
+Prova reale del 26/12/2026 su una tavola degli anni '70, scansione A4 a 200 dpi, ricalcata senza guardare il rilievo:
+
+- `rileva` trova i muri pieni, ma **quasi nessuna porta o finestra**: disegnarle a mano dall'immagine ingrandita.
+- Tramezzi a linea singola: lo spessore non c'è. Ipotizzarlo, scriverlo e farlo misurare.
+- Due linee sottili che attraversano più stanze, allineate a un muro grosso, possono essere una **trave**, non un muro: non disegnarle come muro e chiedere.
+- **I pilastri possono mancare o non riconoscersi.** Nel caso di prova un pilastro di circa 38 x 38 cm era solo un ingrossamento del muro. Cercarli sul posto e nei piani sopra e sotto prima di parlare di demolizioni.
+- La casa può essere diversa: lì una finestra mancava e un muro era a 32 cm dal punto disegnato.
+- Fissare il ricalco prima di aprire altri disegni della stessa casa, altrimenti il confronto non prova nulla.
+
+Se esiste anche una tavola recente quotata, in PDF vettoriale, usare quella come base e il foglio vecchio solo per confronto. Quando i muri sono riempiti con un colore, ogni riempimento può essere spezzato in triangoli: unirli e poi guardare il risultato prima di misurare.
 
 ## Controllo finale, punto per punto
 

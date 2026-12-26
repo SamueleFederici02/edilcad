@@ -632,8 +632,19 @@ def ingombri(doc, k, scegli):
             x0, y0, x1, y1 = pol.bounds
             chiusa = e.closed or math.dist(s[0][:2], s[-1][2:]) < 1
             # Pilastri e tratti tozzi: la figura chiusa piccola è tutta piena.
-            if chiusa and pol.is_valid and max(x1 - x0, y1 - y0) <= 1200:
+            tozza = max(x1 - x0, y1 - y0) <= 600 or pol.area > 0.8 * (x1 - x0) * (y1 - y0)
+            if chiusa and pol.is_valid and tozza and max(x1 - x0, y1 - y0) <= 1200:
                 fuori.setdefault(lay, []).append((pol, min(x1 - x0, y1 - y0)))
+                continue
+            # Sagoma chiusa di uno o più muri: è tutta piena, angoli e incroci compresi.
+            # Se resta qualcosa togliendo 60 cm di spessore è un locale o un perimetro, non un muro.
+            if chiusa and pol.is_valid and pol.buffer(-300).is_empty:
+                spesso = pol.buffer(-74.7, join_style=2).buffer(75.2, join_style=2).intersection(pol)
+                for zona, minimo in ((spesso, True), (pol.difference(spesso), False)):
+                    for g in getattr(zona, "geoms", [zona]):
+                        if g.geom_type == "Polygon" and g.area > 100:
+                            sp = 2 * g.area / g.length
+                            fuori.setdefault(lay, []).append((g, max(sp, 150) if minimo else min(sp, 149)))
                 continue
         facce.setdefault(lay, []).extend(s)
         archi.setdefault(lay, []).extend(tuple(v * k for v in x[:3]) + x[3:] for x in a)
