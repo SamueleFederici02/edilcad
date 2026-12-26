@@ -60,3 +60,17 @@ Lo script segnala il testo diverso dalla geometria. Fino a mezzo centimetro è a
 ## Canne fumarie e cavedi
 
 Un blocco con dentro uno o due quadrati barrati è di solito un camino o un cavedio. Se nel progetto sparisce o si rimpicciolisce, segnalarlo sempre: può servire altri alloggi, essere in uso o, se in muratura, avere una funzione strutturale. Chiedere se le canne sono dismesse e di chi sono.
+
+## Report e messaggi chiari
+
+- Nei report i punti automatici hanno una **lettera**, uguale sulla pianta e nell'elenco; il muro interessato è evidenziato. Codici, layer e coordinate stanno in piccolo, per il tecnico. Dare a ogni pacchetto una `descrizione` leggibile ("Parete verso l'esterno") e al report un `titolo`.
+- Per scrivere a un tecnico preparare una tavola di una pagina con **numeri**, solo per le cose da chiedere:
+
+```json
+"titolo": "Sottotetto: punti da chiarire",
+"domande": [{"titolo": "Canna fumaria", "testo": "Domanda breve.", "punti": [[x, y]], "tratti": [[x0, y0, x1, y1]]}]
+```
+
+  `python3 scripts/controlla_dxf.py disegno.dxf regole.json --domande tavola.pdf`, con `--zona` se serve. Guardarla prima di consegnarla: numeri al posto giusto e testo dentro la pagina.
+- Nel messaggio richiamare gli stessi numeri. Mai codici di layer o coordinate a chi non usa il CAD.
+- Scrivere domande, non accuse: sono differenze tra documenti, può esistere una versione più recente.

@@ -84,7 +84,7 @@ Per superficie calpestabile, catastale e quantità di muri, isolanti e intonaci 
    python3 scripts/controlla_dxf.py disegno.dxf regole.json --segna disegno-controllato.dxf --pdf report.pdf
    ```
 
-   `--segna` crea una copia con i problemi cerchiati e numerati sui layer `CONTROLLO-*`; `--pdf` un report con gli stessi numeri. L'originale non viene toccato. Guarda il PDF prima di consegnarlo.
+   `--segna` crea una copia con i problemi segnati da una lettera sui layer `CONTROLLO-*`; `--pdf` un report con le stesse lettere. L'originale non viene toccato. Guarda il PDF prima di consegnarlo. Per le domande da mandare a un tecnico usa `--domande tavola.pdf`: una pagina con i punti numerati, da richiamare nel messaggio.
 
    Se il disegno non è tuo, parti da `python3 scripts/controlla_dxf.py --inventario disegno.dxf`: elenca gli spessori trovati per layer, da confrontare con il capitolato. Per i disegni di studio, con più piante nello stesso file, leggi [references/disegni-reali.md](references/disegni-reali.md).
 

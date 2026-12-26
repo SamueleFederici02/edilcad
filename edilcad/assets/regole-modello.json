@@ -48,6 +48,8 @@
   },
   "norme_locali": [],
   "intervento": null,
+  "titolo": null,
+  "domande": [],
   "pareti_non_portanti": null,
   "intervento_energetico": null,
   "recupero_sottotetto": null,

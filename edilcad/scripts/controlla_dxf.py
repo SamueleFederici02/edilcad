@@ -25,14 +25,15 @@ U_MAX = {"parete": dict(A=.40, B=.40, C=.36, D=.32, E=.28, F=.26),
 R_SUP = {"parete": .17, "copertura": .14, "pavimento": .21}
 esiti = []
 ESTERO = {"si": False}
+STANZE = []  # (nome, contorno) dei locali riconosciuti, in unità del disegno
 rimossi = []  # contorni di ciò che manca rispetto al disegno precedente
 
 
-def dico(livello, testo, punto=None, raggio=0.0, tipo=DISEGNO, rif=""):
+def dico(livello, testo, punto=None, raggio=0.0, tipo=DISEGNO, rif="", tratti=()):
     """tipo: da dove nasce la regola. rif: legge e articolo, oppure voce di capitolato."""
     if ESTERO["si"] and tipo == LEGGE:
         return  # le soglie italiane non si applicano
-    esiti.append((livello, testo, punto, raggio, tipo, rif))
+    esiti.append((livello, testo, punto, raggio, tipo, rif, tuple(tratti)))
     print(f"{livello:15} {testo}" + (f"  [{tipo}: {rif}]" if rif else ""))
 
 
@@ -457,6 +458,7 @@ def controlla_locali(doc, regole, k):
             dico("NON VERIFICATO", f"{nome}: tipo sconosciuto o contorno non trovato in modo univoco su {conf['layer']}", tipo=LEGGE, rif=DM75.format("2"))
             continue
         v, (smin, hmin, fin) = trov[0], LOCALI[tipo]
+        STANZE.append((nome, [tuple(q[:2]) for q in v]))
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))) / 2 * k * k / 1e6
         c = (sum(a[0] for a in v) / len(v), sum(a[1] for a in v) / len(v))
         rag = 400 / k
@@ -757,6 +759,9 @@ def controlla_dxf(doc, regole, k):
         segs, archi = per_layer.get(lay.lower(), ([], []))
         massimo = max(3 * previsti[-1], previsti[-1] + 200)
         buoni, diversi, soli = Counter(), {}, []
+        # Dal punto medio al segmento, per evidenziare sulla pianta tutto il muro e non un punto solo.
+        lato = {(round((a[0] + a[2]) / 2 * k), round((a[1] + a[3]) / 2 * k)): tuple(a) for a in segs}
+        evidenzia = lambda gruppo: [lato[q] for q in ((round(g[1] * k), round(g[2] * k)) for g in gruppo) if q in lato]
         for d, x, y, l in misura_segmenti(segs, k) + misura_archi(archi, k):
             if d is None or d > massimo:
                 # Le testate sono lunghe quanto lo spessore: un lato più lungo senza faccia opposta va segnalato.
@@ -786,11 +791,11 @@ def controlla_dxf(doc, regole, k):
         for gruppo in diversi.values():
             if len(gruppo) <= 4:
                 for d, x, y, l in gruppo:
-                    dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte)
+                    dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia([(d, x, y, l)]))
                 continue
             # Lo stesso scarto ripetuto è un solo problema: una riga, con il punto più lungo.
             d, x, y, l = max(gruppo, key=lambda g: g[3])
-            dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, su {len(gruppo)} lati (circa {sum(g[3] for g in gruppo)/2000:.1f} m), per esempio vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte)
+            dico("ERRORE", f"{eti}: misurati {d:.1f} mm, previsti {testo} mm, su {len(gruppo)} lati (circa {sum(g[3] for g in gruppo)/2000:.1f} m), per esempio vicino a ({x:.3f}, {y:.3f})", (x, y), previsti[-1] / k, CAPITOLATO, fonte, evidenzia(gruppo))
         for p, n in buoni.items():
             dico("OK", f"{eti}: {p:g} mm su {n} lati misurati", tipo=CAPITOLATO, rif=fonte)
         for p in previsti:
@@ -1034,12 +1039,65 @@ def problemi():
     return sorted((e for e in esiti if e[0] != "OK"), key=lambda e: (liv.index(e[0]), ORDINE.index(e[4])))
 
 
-def segna(doc):
-    """Aggiunge i segni in memoria; restituisce (numero o "-", esito) per ogni problema distinto."""
-    msp, righe, visti, numeri = doc.modelspace(), [], [], {}
+def lettera(n):
+    """1 -> A, 26 -> Z, 27 -> AA."""
+    t = ""
+    while n:
+        n, q = divmod(n - 1, 26)
+        t = chr(65 + q) + t
+    return t
+
+
+SEMPLICI = [
+    (r"FERMARSI: elemento portante rimosso o ridotto: circa ([\d.]+) x ([\d.]+) m", "FERMARSI. Manca un elemento portante di circa {0} x {1} m."),
+    (r"FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante: circa ([\d.]+) x ([\d.]+) m", "FERMARSI. Qui c'era un muro o un blocco spesso, circa {0} x {1} m, che nel nuovo disegno manca. Potrebbe essere portante."),
+    (r"(\S+) '(.+?)' \((.+?)\): misurati ([\d.]+) mm, previsti ([\d. o]+) mm(?:, su \d+ lati \(circa ([\d.]+) m\))?", None),
+    (r"pareti sottili rimosse o ridotte, il tecnico confermi che non siano portanti \((.+?)\)", "Pareti sottili tolte ({0}). Il tecnico confermi che non reggono nulla."),
+    (r"porte riconosciute dall'arco: (.+)\. Misurare la luce netta", "Porte: misurare sul posto il passaggio libero. Ante lette dal disegno: {0}."),
+    (r"fattore medio di luce diurna.*", "Luce diurna media non calcolata: servono i dati dei vetri e degli edifici di fronte."),
+    (r"(.+?): luce stimata sul vano della finestra.*", "{0}: la luce è calcolata sul foro della finestra, ma il vetro è più piccolo. Misurare il vetro."),
+    (r"(.+?): senza finestra, indicare i ricambi d'aria dell'aspirazione \(minimo ([\d.]+) l'ora\)", "{0} senza finestra: indicare la portata dell'aspiratore, almeno {1} ricambi d'aria l'ora."),
+    (r"confronto: nessun elemento portante riconosciuto.*", "Nel disegno i muri portanti non sono distinti dagli altri: serve una pianta strutturale."),
+    (r"(.+): non è indicato se (?:è portante|sono portanti)", "Non è indicato se sono portanti: {0}."),
+    (r"strati senza layer, spessore non misurato nel disegno: (.+)", "Strati non disegnati, quindi non misurabili: {0}."),
+    (r"(\d+) oggetti sul layer 0", "{0} oggetti del disegno non assegnati a un layer."),
+    (r"layer (.+): (\d+) oggetti con spessore di linea non DaLayer", "{1} linee del layer {0} hanno uno spessore impostato a mano."),
+    (r"\S+ '(.+?)' \(.+?\): (?:più lati|lato di \d+ mm) senza faccia opposta.*", "Isolante o strato {0}: alcuni bordi non si riescono a misurare, guardarli a mano."),
+]
+
+
+def semplice(testo, regole):
+    """Frase per chi non usa il CAD: niente codici di layer né coordinate."""
+    corto = re.split(r",? (?:per esempio |il più lungo )?vicino a \(", testo)[0]
+    for modello, frase in SEMPLICI:
+        m = re.match(modello, corto if frase is None or "{" in frase else testo)
+        if not m:
+            continue
+        if frase:
+            return frase.format(*m.groups())
+        cod, nome, _, mis, prev, lung = m.groups()
+        dove = next((p.get("descrizione") for p in regole.get("pacchetti", []) if p["codice"] == cod), None) or f"Muro {cod}"
+        cm = lambda v: f"{float(v) / 10:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+        return f"{dove}, {nome}: disegnato {cm(mis)} cm, previsti {' o '.join(cm(v) for v in prev.split(' o '))} cm" + (f", per circa {lung.replace('.', ',')} m." if lung else ".")
+    return corto[0].upper() + corto[1:]
+
+
+def stanza(p, k):
+    """Nome del locale che contiene il punto o, entro 60 cm, del più vicino."""
+    try:
+        from shapely.geometry import Point, Polygon
+    except ImportError:
+        return ""
+    vicine = sorted((Polygon(v).distance(Point(p)) * k, n) for n, v in STANZE)
+    return vicine[0][1] if vicine and vicine[0][0] < 600 else ""
+
+
+def segna(doc, k=1.0):
+    """Aggiunge i segni in memoria; restituisce (lettera, esito, [stanze]) per ogni problema distinto."""
+    msp, righe, visti = doc.modelspace(), {}, []
     from ezdxf import bbox
     est = bbox.extents(msp, fast=True)
-    # Numeri tutti uguali e leggibili a pagina intera.
+    # Lettere tutte uguali e leggibili a pagina intera.
     h = max(est.size.x, est.size.y) * 0.016 if est.has_data else 1
     if id(doc) in ZONE:
         z = ZONE[id(doc)]
@@ -1054,60 +1112,103 @@ def segna(doc):
         msp.add_lwpolyline(contorno, close=True, dxfattribs={"layer": "CONTROLLO-RIMOSSI"})
     for e in problemi():
         liv, testo, p, r = e[:4]
+        # Stesso problema in più punti: stessa lettera sul disegno, una sola riga nel report.
+        base = re.split(r",? (?:per esempio )?vicino a \(", testo)[0]
+        chiave = (liv, re.sub(r"([\d.]+) mm, previsti", lambda m: f"{float(m[1]):.0f} mm, previsti", base))
+        riga = righe.setdefault(chiave, [lettera(len(righe) + 1), e, []])
         if p is None:
-            righe.append(["-", e, 1])
             continue
-        chiave = (liv, testo.split(", vicino a")[0])
-        # Le due facce dello stesso muro danno lo stesso esito: un solo segno.
-        if any(c == chiave and math.dist(p, q) <= 1.5 * r for c, q in visti):
-            continue
-        # Problemi diversi nello stesso punto: numeri affiancati.
-        spost = sum(math.dist(p, q) <= r for _, q in visti)
-        visti.append((chiave, p))
-        if chiave not in numeri:
-            numeri[chiave] = len(numeri) + 1
-            righe.append([str(numeri[chiave]), e, 0])
-        next(x for x in righe if x[0] == str(numeri[chiave]))[2] += 1
-        n = numeri[chiave]
         att = {"layer": "CONTROLLO-" + liv.replace(" ", "-")}
-        r = max(r, h * 0.6)
-        msp.add_circle(p, r, dxfattribs=att)
-        msp.add_text(str(n), height=h, dxfattribs=att).set_placement((p[0] + r + spost * 2.4 * h, p[1] + r))
-    # Stesso problema in più punti: stesso numero sul disegno, una sola riga nel report.
-    uscita = []
-    for n, e, volte in righe:
-        if volte > 1:
-            e = (e[0], e[1].split(", vicino a")[0] + f" (in {volte} punti)") + e[2:]
-        uscita.append((n, e))
-    return uscita
+        for t in e[6]:
+            msp.add_line(t[:2], t[2:], dxfattribs={**att, "lineweight": 100})
+        # Un richiamo ogni tratto di muro lontano dagli altri, al massimo sei.
+        punti = [p]
+        for t in sorted(e[6], key=lambda t: -math.dist(t[:2], t[2:])):
+            q = ((t[0] + t[2]) / 2, (t[1] + t[3]) / 2)
+            if len(punti) < 6 and all(math.dist(q, u) > 9 * h for u in punti):
+                punti.append(q)
+        for q in punti:
+            # Le due facce dello stesso muro danno lo stesso esito: un solo segno.
+            if any(c == chiave and math.dist(q, u) <= max(1.5 * r, 2 * h) for c, u in visti):
+                continue
+            # Problemi diversi nello stesso punto: lettere affiancate.
+            spost = sum(math.dist(q, u) <= max(r, h) for _, u in visti)
+            visti.append((chiave, q))
+            riga[2].append(stanza(q, k))
+            raggio = min(max(r, h * 0.6), 1.5 * h)
+            msp.add_circle(q, raggio, dxfattribs=att)
+            msp.add_text(riga[0], height=h, dxfattribs=att).set_placement((q[0] + raggio + spost * 1.6 * h, q[1] + raggio))
+    return list(righe.values())
 
 
-def scrivi_pdf(doc, percorso, titolo, righe):
+def disegna_pianta(doc, ax):
+    from ezdxf.addons.drawing import Frontend, RenderContext, config
+    from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+    cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE)
+    Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(
+        doc.modelspace(), finalize=True, filter_func=lambda e: id(doc) not in ZONE or in_zona(e, ZONE[id(doc)]))
+    z = ZONE.get(id(doc))
+    if z:
+        # Riquadro intero anche se la pagina ha altre proporzioni.
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlim(z[0], z[2])
+        ax.set_ylim(z[1], z[3])
+
+
+def scrivi_domande(doc, percorso, regole):
+    """Una pagina da allegare a un messaggio: pianta con i punti numerati e, accanto, le domande.
+    regole["domande"] = [{"titolo", "testo", "punti": [[x, y]], "tratti": [[x0, y0, x1, y1]]}], in unità del disegno."""
+    import textwrap
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    voci = regole.get("domande") or []
+    if not voci:
+        sys.exit("nessuna domanda: compilare 'domande' nel file delle regole")
+    tinta = "#c00000"
+    fig = plt.figure(figsize=(16.54, 11.69))
+    ax = fig.add_axes([0.02, 0.05, 0.66, 0.86])
+    disegna_pianta(doc, ax)
+    fig.set_size_inches(16.54, 11.69)
+    for n, v in enumerate(voci, 1):
+        for a in v.get("tratti", []):
+            ax.plot([a[0], a[2]], [a[1], a[3]], color=tinta, lw=5, alpha=0.45, solid_capstyle="butt", zorder=9e5)
+        for q in v.get("punti", []):
+            ax.text(*q, str(n), fontsize=15, weight="bold", color="white", ha="center", va="center", zorder=1e6,
+                    bbox={"boxstyle": "circle,pad=0.3", "fc": tinta, "ec": "white", "lw": 1.5})
+    fig.text(0.02, 0.95, regole.get("titolo") or "Punti da chiarire", fontsize=20, weight="bold")
+    y = 0.91
+    for n, v in enumerate(voci, 1):
+        fig.text(0.708, y - 0.007, str(n), fontsize=13, weight="bold", color="white", ha="center", va="center", bbox={"boxstyle": "circle,pad=0.3", "fc": tinta, "ec": "none"})
+        fig.text(0.73, y, v["titolo"], fontsize=13, weight="bold", va="top")
+        righe = textwrap.wrap(v["testo"], 52)
+        fig.text(0.73, y - 0.022, "\n".join(righe), fontsize=11.5, va="top", linespacing=1.35)
+        y -= 0.022 + len(righe) * 0.0192 + 0.02
+    fig.text(0.02, 0.025, "Confronto tra documenti fatto con EdilCad: segnala differenze da chiarire, non errori accertati. La verifica spetta al tecnico.", fontsize=10)
+    fig.savefig(percorso)
+    plt.close(fig)
+    if y < 0.04:
+        print("ATTENZIONE  troppe domande per una pagina sola: accorciare i testi")
+
+
+def scrivi_pdf(doc, percorso, titolo, righe, regole):
     import textwrap
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
-    from ezdxf.addons.drawing import Frontend, RenderContext, config
-    from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
     tinte = {"ERRORE": "#c00000", "AVVISO": "#b35900", "NON VERIFICATO": "#a000a0"}
-    conta = Counter((e[0], e[4]) for _, e in righe)
+    conta = Counter((x[1][0], x[1][4]) for x in righe)
     sintesi = "   ".join(f"{nome}: {conta[('ERRORE', t)]} errori, {conta[('AVVISO', t)]} avvisi"
                          for t, nome in ((STRUTTURA, "Strutture"), (LEGGE, "Soglie di legge"), (CAPITOLATO, "Capitolato"), (DISEGNO, "Disegno")))
     nota = f"Soglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore. Non attesta la conformità alla legge; deroghe non considerate, regole locali solo se elencate. La verifica spetta al tecnico abilitato."
-    ok = [("-", e) for e in esiti if e[0] == "OK"]
+    ok = [("", e, []) for e in esiti if e[0] == "OK"]
     with PdfPages(percorso) as pdf:
         fig = plt.figure(figsize=(11.69, 8.27))
         ax = fig.add_axes([0.03, 0.05, 0.94, 0.83])
-        cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE)
-        Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(
-            doc.modelspace(), finalize=True, filter_func=lambda e: id(doc) not in ZONE or in_zona(e, ZONE[id(doc)]))
-        z = ZONE.get(id(doc))
-        if z:
-            ax.set_xlim(z[0], z[2])
-            ax.set_ylim(z[1], z[3])
+        disegna_pianta(doc, ax)
         fig.set_size_inches(11.69, 8.27)
-        fig.text(0.03, 0.95, f"EdilCad - controllo di {titolo}", fontsize=14, weight="bold")
+        fig.text(0.03, 0.95, regole.get("titolo") or f"EdilCad - controllo di {titolo}", fontsize=14, weight="bold")
         fig.text(0.03, 0.915, sintesi, fontsize=9)
         fig.text(0.03, 0.02, nota, fontsize=7.5)
         pdf.savefig(fig)
@@ -1120,7 +1221,7 @@ def scrivi_pdf(doc, percorso, titolo, righe):
                 plt.close(stato["fig"])
             f = stato["fig"] = plt.figure(figsize=(11.69, 8.27))
             f.text(0.04, 0.94, tit, fontsize=14, weight="bold")
-            for x, s in ((0.04, "N."), (0.075, "Esito"), (0.19, "Cosa risulta"), (0.62, "Regola"), (0.71, "Riferimento")):
+            for x, s in ((0.04, "Punto"), (0.09, "Esito"), (0.20, "Cosa risulta"), (0.62, "Regola"), (0.71, "Riferimento")):
                 f.text(x, 0.90, s, fontsize=9, weight="bold")
             f.text(0.04, 0.03, nota, fontsize=7.5)
             stato["y"] = 0.875
@@ -1129,14 +1230,25 @@ def scrivi_pdf(doc, percorso, titolo, righe):
             if not elenco:
                 continue
             pagina(tit)
-            for n, (liv, testo, _, _, tipo, rif) in elenco:
-                a, b = textwrap.wrap(testo, 82), textwrap.wrap(rif or "-", 46)
-                alt = max(len(a), len(b)) * 0.02 + 0.008
+            for n, e, dove in elenco:
+                liv, testo, punto, _, tipo, rif = e[:6]
+                frase, tecnico = semplice(testo, regole), []
+                if n:
+                    luoghi = list(dict.fromkeys(x for x in dove if x and not frase.startswith(x)))
+                    frase += "" if frase.endswith((".", "?")) else "."
+                    frase += (" Dove: " + ", ".join(luoghi) + "." if luoghi else "") + ("" if punto else " (Vale per tutto il disegno.)")
+                    # Riga tecnica solo se aggiunge qualcosa: codici, layer o coordinate.
+                    if "vicino a (" in testo or re.match(r"\S+ '", testo):
+                        tecnico = textwrap.wrap("Per il tecnico: " + testo, 100)[:3]
+                a, b = textwrap.wrap(frase, 78), textwrap.wrap(rif or "-", 46)
+                alt = max(len(a) * 0.0205 + len(tecnico) * 0.0155, len(b) * 0.0205) + 0.012
                 if stato["y"] - alt < 0.06:
                     pagina(tit + " (segue)")
                 y, c = stato["y"], tinte.get(liv, "#207020")
-                for x, s in ((0.04, n), (0.075, liv), (0.19, "\n".join(a)), (0.62, tipo.capitalize()), (0.71, "\n".join(b))):
-                    stato["fig"].text(x, y, s, fontsize=8.5, va="top", linespacing=1.3, color=c if x < 0.19 else "black")
+                for x, s in ((0.04, n), (0.09, liv), (0.20, "\n".join(a)), (0.62, tipo.capitalize()), (0.71, "\n".join(b))):
+                    stato["fig"].text(x, y, s, fontsize=8.5, va="top", linespacing=1.3, color=c if x < 0.2 else "black")
+                if tecnico:
+                    stato["fig"].text(0.20, y - len(a) * 0.0205, "\n".join(tecnico), fontsize=6.3, va="top", linespacing=1.3, color="#777777")
                 stato["y"] -= alt
         if stato["fig"]:
             pdf.savefig(stato["fig"])
@@ -1157,13 +1269,14 @@ def main():
     a.add_argument("--segna", metavar="COPIA.dxf", help="salva una copia con i problemi cerchiati")
     a.add_argument("--confronta", metavar="PRIMA.dxf", help="segnala muri e pilastri presenti prima e assenti ora")
     a.add_argument("--pdf", metavar="REPORT.pdf")
+    a.add_argument("--domande", metavar="TAVOLA.pdf", help="una pagina con pianta, punti numerati e domande, da allegare a un messaggio")
     a.add_argument("--zona", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="considera solo questo riquadro del disegno, in unità del disegno")
     a.add_argument("--zona-prima", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="riquadro dello stato precedente, anche nello stesso file")
     a.add_argument("--sposta-prima", nargs=2, type=float, metavar=("DX", "DY"), help="spostamento che porta il disegno precedente sopra quello nuovo; con --zona-prima, se manca, viene trovato da solo")
     o = a.parse_args()
     if len(o.file) != (1 if o.solo_regole or o.inventario else 2):
         a.error("numero di file errato, vedi --help")
-    for uscita in (o.segna, o.pdf):
+    for uscita in (o.segna, o.pdf, o.domande):
         if uscita and any(os.path.realpath(uscita) == os.path.realpath(f) for f in o.file + [o.confronta or ""]):
             a.error("il file di uscita non può sostituire l'originale")
     doc = None
@@ -1205,12 +1318,14 @@ def main():
         confronta(prima, doc, regole, k0, k, o.zona_prima and riquadro(o.zona_prima), o.sposta_prima)
     if doc:
         controlla_dxf(doc, regole, k)
+        if o.domande:
+            scrivi_domande(doc, o.domande, regole)
         if o.segna or o.pdf:
-            punti = segna(doc)
+            punti = segna(doc, k)
             if o.segna:
                 doc.saveas(o.segna)
             if o.pdf:
-                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti)
+                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole)
     c = Counter(e[0] for e in esiti)
     print(f"\nSoglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore.")
     print("Totale: " + ", ".join(f"{c[x]} {x}" for x in ("OK", "ERRORE", "AVVISO", "NON VERIFICATO")))

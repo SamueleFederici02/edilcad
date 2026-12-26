@@ -170,6 +170,16 @@ class Prove(unittest.TestCase):
             riga = next(l for l in lancia("controlla_dxf.py", "--solo-regole", r).stdout.splitlines() if "U stimata" in l)
             self.assertTrue(riga.startswith(esito), riga)
 
+    def test_tavola_domande_e_frasi_semplici(self):
+        r = self.regole("d.json", titolo="Prova", domande=[{"titolo": "Muro", "testo": "Va bene?", "punti": [[1000, 1000]], "tratti": [[0, 0, 1000, 0]]}])
+        o = lancia("controlla_dxf.py", self.f("ok.dxf"), r, "--domande", self.f("t.pdf"))
+        self.assertIn("Totale", o.stdout, o.stderr)
+        self.assertTrue(os.path.getsize(self.f("t.pdf")) > 1000)
+        f = controlla_dxf.semplice("M9 'Lana' (ISOL#43): misurati 30.0 mm, previsti 100 mm, su 6 lati (circa 2.5 m), per esempio vicino a (1.000, 2.000)",
+                                   {"pacchetti": [{"codice": "M9", "descrizione": "Parete esterna"}]})
+        self.assertEqual(f, "Parete esterna, Lana: disegnato 3 cm, previsti 10 cm, per circa 2,5 m.")
+        self.assertEqual([controlla_dxf.lettera(n) for n in (1, 26, 27)], ["A", "Z", "AA"])
+
     def test_isolanti_come_riempimento_divisi_per_colore(self):
         d = ezdxf.new(units=4)
         d.layers.add("isolanti")
