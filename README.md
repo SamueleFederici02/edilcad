@@ -15,7 +15,20 @@ Una skill per Claude che disegna, ricalca e controlla piante edilizie italiane, 
 - **Verifica** altezze, superfici, porte e rapporti aeroilluminanti.
 - **Calcola** superficie calpestabile, stima catastale e quantità.
 
+- **Prepara una tavola con le domande** per il tecnico, numerate direttamente sulla pianta.
+
 ![Ricalco di esempio](esempi/ricalco.png)
+
+## Come leggere il report
+
+| Esito | Significato |
+|---|---|
+| `OK` | La misura coincide con le regole inserite |
+| `ERRORE` | Misura o dato in contrasto con le regole, per esempio un isolante più sottile del previsto |
+| `AVVISO` | Da valutare, per esempio un isolante più spesso del previsto: di solito non è un problema, ma toglie spazio |
+| `NON VERIFICATO` | Il programma non ha potuto controllare. Non significa "a posto" |
+
+Accanto a finestre e porte l'isolante gira verso il telaio ed è quasi sempre più sottile che sulla parete. Questi risvolti non sono contati come errori: escono come `NON VERIFICATO`, con il suggerimento di chiedere se il punto freddo attorno al telaio è stato verificato.
 
 ## Installazione
 
@@ -28,6 +41,10 @@ pip install -r requirements.txt
 python edilcad/scripts/controlla_dxf.py esempi/casa-con-errori.dxf esempi/casa-con-errori.json --pdf report.pdf
 python edilcad/scripts/controlla_dxf.py dopo.dxf regole.json --confronta prima.dxf
 python edilcad/scripts/quantita.py disegno.dxf regole.json --csv computo.csv
+python edilcad/scripts/controlla_dxf.py disegno.dxf regole.json --domande domande.pdf
+python edilcad/scripts/converti_dwg.py disegno.dwg
+python edilcad/scripts/legge10.py relazione.pdf --json legge10.json
+python edilcad/scripts/indizi_portanti.py piani.json --pdf indizi.pdf
 python edilcad/scripts/planimetria.py --help
 ```
 
@@ -40,6 +57,7 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 - I DWG vengono convertiti da soli se c'è Node.js (LibreDWG, scaricato da npm al primo uso), `dwg2dxf` o ODA File Converter. Altrimenti serve un DXF.
 - Il ricalco automatico riconosce solo muri orizzontali e verticali; porte e finestre dei fogli disegnati a mano vanno inserite a mano.
 - Quali muri sono portanti non si può sapere da un disegno. `indizi_portanti.py` confronta più piani e dà solo indizi, mai una conferma.
+- I risvolti accanto agli infissi si riconoscono solo se finestre e porte sono su un layer con un nome riconoscibile (per esempio "serramenti" o "infissi"). Un tratto di parete troppo sottile, lungo meno di 40 cm e attaccato a una finestra, esce come "non verificato" e non come errore.
 - Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, un formato provato finora). Non rifà il calcolo.
 - Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.
 - Se il report non segnala nulla, non significa che il progetto sia a norma. L'ultima pagina elenca cosa è stato controllato e cosa no.
