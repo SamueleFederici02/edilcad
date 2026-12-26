@@ -21,6 +21,15 @@ Prova reale del 26/12/2026 su Windows, dalla riga di comando della finestra:
 - Layer corrente: `-LAYER`, `S`, nome, Esc. `CLAYER` non chiede il nome.
 - `RECTANG`, `ERASE` con `W` (finestra), `ZOOM` `E` e Salva con nome in DXF funzionano. Unità, layer, spessori di linea e quote si conservano; il DXF esce in versione 2018.
 - MCP: `cadcraft-cli mcp`. Nelle versioni recenti `--connect` è superato; il collegamento si attiva dal Launcher, se ha la voce AI agents, oppure si aggiunge a mano alla configurazione dell'app. Con `--automation-read-root` e `--automation-write-root` si limita alle cartelle di lavoro.
+- Senza la voce AI agents, su Windows funziona anche un'estensione `.mcpb` che avvia `cadcraft-cli.exe mcp`: si installa da Claude, impostazioni delle estensioni, Advanced settings, Install Extension. Il doppio clic può non essere associato.
+
+Prova via MCP dello stesso giorno (server senza finestra, limitato a una cartella):
+
+- Preferire `execute` alla riga di comando: `layer.current {name}`, poi `rectang {p1, p2}` con coordinate **assolute**. Qui non serve `#`.
+- Dopo ogni muro rileggere con `query_entities` (layer e finestra) e confrontare i vertici.
+- `save` con un nome nuovo crea la copia in DXF. L'avviso `nonPortableFonts` riguarda i caratteri, non la geometria.
+- `agent_folders` dice dove si può leggere e scrivere; fuori da lì `open` viene rifiutato. Copiare il disegno nella cartella, non allargare i permessi.
+- Il lavoro non compare nella finestra aperta dell'utente: deve aprire il file salvato. Per mostrarlo in chat usare `render`.
 
 **AutoCAD e compatibili:** anche qui, con l'input dinamico attivo, il secondo punto può essere letto come relativo: usare `#` per le coordinate assolute. `PDFIMPORT` importa i PDF vettoriali, `DXFOUT` esporta in DXF. Nei programmi compatibili nomi e funzioni possono variare.
 
