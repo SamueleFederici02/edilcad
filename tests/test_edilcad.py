@@ -50,6 +50,13 @@ class Prove(unittest.TestCase):
         o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json"), "--confronta", self.f("ok.dxf")).stdout
         self.assertIn("nessuna rimozione rilevata", o)
 
+    def test_muro_nuovo_dentro_un_locale(self):
+        d = ezdxf.readfile(self.f("ok.dxf"))
+        d.modelspace().add_lwpolyline([(2500, 300), (2600, 300), (2600, 2300), (2500, 2300)], close=True, dxfattribs={"layer": "A-MURO-TRAM-T1"})
+        d.saveas(self.f("nuovo.dxf"))
+        o = lancia("controlla_dxf.py", self.f("nuovo.dxf"), self.f("ok.json")).stdout
+        self.assertIn("Soggiorno: un muro occupa", o)
+
     def test_originale_mai_sovrascritto(self):
         o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json"), "--segna", self.f("ok.dxf"))
         self.assertEqual(o.returncode, 2)

@@ -328,7 +328,7 @@ def disegna(o):
         for g in getattr(u, "geoms", [u]):
             for an in [g.exterior, *g.interiors]:
                 msp.add_lwpolyline(list(an.simplify(1).coords)[:-1], close=True, dxfattribs={"layer": lay})
-    for nome, col in (("A-LOCALI", 253), ("A-INFISSI", 5)):
+    for nome, col in (("A-LOCALI", 8), ("A-INFISSI", 4)):
         doc.layers.add(nome, color=col, lineweight=18)
     for a in p.get("aperture", []):
         att = {"layer": a.get("layer", "A-INFISSI")}

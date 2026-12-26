@@ -2,7 +2,7 @@
 import ezdxf, json, os, sys
 def casa(fn, bad):
     d=ezdxf.new(units=4,setup=True); m=d.modelspace()
-    L={"A-MURO-PORT-M1":(50,250),"A-MURO-PORT-M2":(50,250),"A-MURO-TRAM-T1":(35,251),"A-ISOL-M1":(18,30),"A-LOCALI":(13,253),"A-PORTE-INT":(25,5),"A-PORTE-ING":(25,5),"A-QUOTE":(18,251)}
+    L={"A-MURO-PORT-M1":(50,7),"A-MURO-PORT-M2":(50,7),"A-MURO-TRAM-T1":(35,3),"A-ISOL-M1":(18,30),"A-LOCALI":(13,8),"A-PORTE-INT":(25,4),"A-PORTE-ING":(25,4),"A-QUOTE":(18,8)}
     for n,(w,c) in L.items(): d.layers.add(n,lineweight=18 if bad and "TRAM" in n else w,color=c)
     def r(l,x0,y0,x1,y1): m.add_lwpolyline([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],close=True,dxfattribs={"layer":l})
     def H(l,x0,x1,y0,y1,ap=()):

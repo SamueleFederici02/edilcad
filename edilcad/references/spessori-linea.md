@@ -18,6 +18,6 @@ Proposta di partenza per piante e sezioni 1:50 (convenzione modificabile, non ob
 | A-TESTI | testi | 0,25 |
 | A-RETINI | campiture | 0,13 |
 
-Colore, tipo linea e spessore vanno assegnati al layer; gli oggetti restano DaLayer. Nulla sul layer 0, tranne il contenuto dei blocchi.
+Colore, tipo linea e spessore vanno assegnati al layer; gli oggetti restano DaLayer. Usare colori leggibili su sfondo nero e bianco: 7 per i muri portanti, 3 per i tramezzi, 30 per gli isolanti, 4 per gli infissi, 8 per quote e locali. Evitare 250-252, quasi invisibili sullo sfondo nero dei CAD. Nulla sul layer 0, tranne il contenuto dei blocchi.
 
 I valori per nascoste, assi, quote, testi, retini e contorni principali derivano dai modelli di Autocad-MCP (vedi `LICENZE.md`); layer e valori per muri, isolanti e infissi sono aggiunte di questa skill.

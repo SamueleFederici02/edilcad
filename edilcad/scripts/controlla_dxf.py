@@ -318,6 +318,14 @@ def controlla_locali(doc, regole, k):
              for e in ent if e.dxftype() in ("TEXT", "MTEXT")]
     aree = [list(e.vertices()) for e in ent if e.dxftype() == "LWPOLYLINE" and (e.closed or len(e) > 2 and e[0][:2] == e[-1][:2]) and not e.has_arc]
     dico("NON VERIFICATO", "fattore medio di luce diurna (minimo 2%) non calcolato: dipende da vetri, ostruzioni esterne e pareti", tipo=LEGGE, rif=DM75.format("5"))
+    muri = None
+    try:
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        nomi = {s["layer"].lower() for p in regole["pacchetti"] for s in p["strati"] if s.get("layer")}
+        muri = unary_union([g for v in ingombri(doc, k, lambda n: n in nomi).values() for g, _ in v]).buffer(0)
+    except ImportError:
+        dico("NON VERIFICATO", "manca shapely: non controllato se i muri attraversano i locali", tipo=DISEGNO)
     for loc in conf["elenco"]:
         nome, tipo = loc["nome"], loc["tipo"]
         trov = [v for v in aree if any(t == nome.lower() and dentro(x, y, v) for x, y, t in testi)]
@@ -328,6 +336,10 @@ def controlla_locali(doc, regole, k):
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))) / 2 * k * k / 1e6
         c = (sum(a[0] for a in v) / len(v), sum(a[1] for a in v) / len(v))
         rag = 400 / k
+        if muri is not None:
+            dentro_m2 = muri.intersection(Polygon([(q[0] * k, q[1] * k) for q in v]).buffer(-5)).area / 1e6
+            if dentro_m2 > 0.02:
+                dico("ERRORE", f"{nome}: un muro occupa {dentro_m2:.2f} m2 dentro il contorno del locale. Aggiornare i contorni: superficie e rapporti sono sbagliati", c, rag, DISEGNO, "Coerenza tra muri e locali")
         if smin:
             dico("OK" if area >= smin else "ERRORE", f"{nome}: {area:.2f} m2, minimo {smin} m2 per {tipo}", c, rag, LEGGE, DM75.format("2"))
         for m, r in locali_norme(regole, "superficie", tipo):
