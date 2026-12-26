@@ -598,13 +598,14 @@ Resistenza superficiale esterna                              0.040
         self.assertRegex(o, r"Sezione X-X: Studio 4.00 m, da 2.40 a 2.40")
 
     def test_sezioni_solo_con_altezze_variabili(self):
-        import fitz
+        import pypdfium2
         pagine = {}
         for n, stanza in (("var", None), ("fissa", {"altezza_mm": 2700})):
             dxf, r = self.casa_a_capanna(n, stanza=stanza)
             lancia("controlla_dxf.py", dxf, r, "--pdf", self.f(n + ".pdf"))
-            with fitz.open(self.f(n + ".pdf")) as d:
-                pagine[n] = "".join(p.get_text() for p in d)
+            d = pypdfium2.PdfDocument(self.f(n + ".pdf"))
+            pagine[n] = "".join(p.get_textpage().get_text_bounded() for p in d)
+            d.close()
         self.assertIn("Pianta delle altezze", pagine["var"])
         self.assertIn("Sezione A-A", pagine["var"])
         self.assertNotIn("Sezione", pagine["fissa"])
