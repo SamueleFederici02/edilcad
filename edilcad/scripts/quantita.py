@@ -234,7 +234,7 @@ def main():
     if o.csv and os.path.realpath(o.csv) in map(os.path.realpath, (o.dxf, o.regole)):
         a.error("il file di uscita non può sostituire un file di partenza")
     import ezdxf
-    doc = ezdxf.readfile(o.dxf)
+    doc = ezdxf.readfile(C.in_dxf(o.dxf))
     k = C.scala(doc, o.unita)
     if k is None:
         a.error("unità del disegno non impostate: indicarle con --unita")

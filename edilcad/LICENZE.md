@@ -51,3 +51,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## LibreDWG
+
+`scripts/converti_dwg.py` può scaricare da npm, al primo uso, il pacchetto `@mlightcad/libredwg-web` (GPL-3.0), basato su GNU LibreDWG. Non è incluso in questa skill. Sorgenti: https://github.com/LibreDWG/libredwg

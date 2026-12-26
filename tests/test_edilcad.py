@@ -180,6 +180,67 @@ class Prove(unittest.TestCase):
         self.assertEqual(f, "Parete esterna, Lana: disegnato 3 cm, previsti 10 cm, per circa 2,5 m.")
         self.assertEqual([controlla_dxf.lettera(n) for n in (1, 26, 27)], ["A", "Z", "AA"])
 
+    def test_pilastro_quadrato_a_linee_sciolte(self):
+        def disegno(nome, pilastro):
+            d = ezdxf.new(units=4)
+            d.layers.add("muri")
+            v = [(0, 0), (6000, 0), (6000, 300), (0, 300)]
+            q = [(2000, 2000), (2360, 2000), (2360, 2360), (2000, 2360)]
+            for f in [v] + ([q] if pilastro else []):
+                for a, b in zip(f, f[1:] + f[:1]):
+                    d.modelspace().add_line(a, b, dxfattribs={"layer": "muri"})
+            d.saveas(self.f(nome))
+        disegno("a.dxf", True)
+        disegno("b.dxf", False)
+        o = lancia("controlla_dxf.py", self.f("b.dxf"), self.regole("v.json"), "--confronta", self.f("a.dxf")).stdout
+        self.assertIn("FERMARSI: muro da almeno 150 mm rimosso, potrebbe essere portante: circa 0.36 x 0.36 m", o)
+
+    def test_indizi_tra_piani(self):
+        def piano(nome, dx, muri):
+            d = ezdxf.new(units=4)
+            d.layers.add("muri")
+            for x0, y0, x1, y1 in muri:
+                d.modelspace().add_lwpolyline([(x0 + dx, y0), (x1 + dx, y0), (x1 + dx, y1), (x0 + dx, y1)], close=True, dxfattribs={"layer": "muri"})
+            d.saveas(self.f(nome))
+        fuori = [(0, 0, 9000, 300), (0, 300, 300, 6000), (0, 6000, 9000, 6300), (4000, 3000, 4400, 3400)]
+        piano("p1.dxf", 0, fuori + [(6500, 300, 6600, 5000)])
+        piano("p2.dxf", 50000, fuori)
+        with open(self.f("piani.json"), "w") as f:
+            json.dump({"struttura": "cemento armato", "piani": [{"nome": "1", "file": "p1.dxf"}, {"nome": "2", "file": "p2.dxf"}]}, f)
+        r = lancia("indizi_portanti.py", self.f("piani.json"), "--pdf", self.f("i.pdf"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout, r"FORTI +pilastro 400 x 400")
+        self.assertRegex(r.stdout, r"DEBOLI +muro 100 x")
+        self.assertIn("spostamento -50000.0", r.stdout)
+        self.assertNotIn("non portante:", r.stdout)
+
+    def test_legge10(self):
+        import legge10
+        testa = "M01 vs esterno\nN     Descrizione            Spessore    x     C     d    R\n      dall'interno verso l'esterno    [cm]\n"
+        t = testa + ("1     EPS con grafite              10,0     0,031            30     3,226\n"
+                     "2     Blocco forato di laterizio\n                                   25,0             1,299   748    0,770\n      spessore 250\n"
+                     "Spessore totale                    35,0\n   Resistenza superficiale interna   0,130\n   Resistenza superficiale esterna   0,040\n"
+                     "Trasmittanza termica [W/m²K]     0,240 Resistenza\n")
+        s = legge10.strutture(t, 1, "x.pdf")[0]
+        self.assertEqual([(x["nome"], x["spessore_mm"]) for x in s["strati"]], [("EPS con grafite", 100), ("Blocco forato di laterizio spessore 250", 250)])
+        self.assertEqual([l for l, _ in legge10.coerenza(s)], ["OK", "OK"])
+        s["u"] = 0.20
+        self.assertIn("ERRORE", [l for l, _ in legge10.coerenza(s)])
+        v = legge10.verifiche("4.1   COEFFICIENTE GLOBALE DI SCAMBIO TERMICO\n  H'T      0,25     0,50    [_]NA* [X]SI [_]NO\n  H'T      0,65     0,50    [_]NA* [X]SI [_]NO\n"
+                              "7.2   Rendimento dei generatori\n  Caldaia   106,10    92,76   [_]NA* [X]SI [_]NO\n", 1, "x.pdf", {})
+        self.assertEqual([legge10.esito(x)[0] for x in v], ["OK", "ERRORE", "OK"])
+
+    def test_dwg_finto_rifiutato_e_copertura(self):
+        with open(self.f("finto.dwg"), "wb") as f:
+            f.write(b"non sono un dwg")
+        o = lancia("controlla_dxf.py", self.f("finto.dwg"), self.regole("v.json"))
+        self.assertNotEqual(o.returncode, 0)
+        self.assertIn("non è un DWG", o.stderr)
+        o = lancia("controlla_dxf.py", self.f("ok.dxf"), self.f("ok.json")).stdout
+        self.assertRegex(o, r"Controllato +Superfici e altezze")
+        self.assertRegex(o, r"Non controllato +Demolizioni")
+        self.assertRegex(o, r"Fuori portata +Acustica")
+
     def test_isolanti_come_riempimento_divisi_per_colore(self):
         d = ezdxf.new(units=4)
         d.layers.add("isolanti")

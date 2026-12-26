@@ -37,10 +37,12 @@ Programma, Comune, Regione e tipo di intervento li indica chi usa la skill o si 
 
 ## Limiti principali
 
-- Serve un DXF: i DWG vanno convertiti.
-- Il ricalco automatico riconosce solo muri orizzontali e verticali. Da una planimetria non si capisce quali muri sono portanti.
-- Non copre verifiche strutturali, acustica, antincendio, nuove costruzioni dal punto di vista energetico e deroghe.
-- Se il report non segnala nulla, non significa che il progetto sia a norma.
+- I DWG vengono convertiti da soli se c'è Node.js (LibreDWG, scaricato da npm al primo uso), `dwg2dxf` o ODA File Converter. Altrimenti serve un DXF.
+- Il ricalco automatico riconosce solo muri orizzontali e verticali; porte e finestre dei fogli disegnati a mano vanno inserite a mano.
+- Quali muri sono portanti non si può sapere da un disegno. `indizi_portanti.py` confronta più piani e dà solo indizi, mai una conferma.
+- Per l'energia legge e confronta i valori scritti nella Legge 10 (PDF con testo selezionabile, un formato provato finora). Non rifà il calcolo.
+- Non copre verifiche strutturali, acustica, antincendio, impianti, vincoli e deroghe.
+- Se il report non segnala nulla, non significa che il progetto sia a norma. L'ultima pagina elenca cosa è stato controllato e cosa no.
 
 ## Contribuire
 

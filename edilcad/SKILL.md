@@ -49,7 +49,8 @@ Vale per pilastri, muri portanti, travi, solai, scale, cordoli, fondazioni e con
 3. Spiega che serve un tecnico abilitato: verifica della struttura, progetto dell'opera sostitutiva (per esempio trave o telaio), puntellamento, titolo edilizio e pratica strutturale o sismica prevista nella zona (DPR 380/2001, art. 65, 93, 94 e 94-bis, e regole regionali). In condominio va coinvolto anche l'amministratore.
 4. **Se non è certo che sia portante, trattalo come tale.** Lo spessore è un indizio, non una prova: un muro in mattoni pieni da 15 cm può essere portante, mentre un tamponamento da 30 cm in un edificio con telaio in cemento armato può non esserlo. Non bastano nemmeno il nome del layer o il parere dell'utente, e anche un tramezzo può essere stato caricato nel tempo. Lo stabilisce il tecnico, sul posto o dal progetto strutturale.
 5. Puoi disegnare la modifica solo quando l'utente fornisce il progetto strutturale firmato e quel progetto la prevede. Riproduci quello che c'è scritto, su una copia, con layer distinti per demolizioni e nuove strutture. Non dimensionare tu travi, telai o puntelli.
-6. Puoi sempre preparare una tavola dello stato di fatto con l'elemento evidenziato e le domande per lo strutturista, o proporre soluzioni che lo mantengono.
+6. Se servono indizi e ci sono almeno due piani, usa `scripts/indizi_portanti.py` (vedi [references/legge10-e-indizi.md](references/legge10-e-indizi.md)). Dà indizi forti, medi o deboli. **Non usarli mai per dire che un muro si può togliere**: "deboli" non significa non portante.
+7. Puoi sempre preparare una tavola dello stato di fatto con l'elemento evidenziato e le domande per lo strutturista, o proporre soluzioni che lo mantengono.
 
 Se l'utente segnala crepe, cedimenti o un elemento già demolito: far uscire le persone, non lavorare lì sotto, chiamare subito i Vigili del fuoco (112/115) e un tecnico.
 
@@ -77,7 +78,7 @@ Per superficie calpestabile, catastale e quantità di muri, isolanti e intonaci 
 3. **Prepara i layer** secondo [references/spessori-linea.md](references/spessori-linea.md). Ogni strato da misurare ha un layer proprio per pacchetto, per esempio `A-MURO-PORT-M1` e `A-ISOL-M1`. Se il disegno esistente usa altri nomi, non rinominarli: riporta quei nomi nel file delle regole.
    Per controllare anche locali e porte: una polilinea chiusa per locale sul layer indicato in `locali.layer`, con dentro un testo uguale al nome; una LINE lunga quanto la luce netta di ogni porta sui layer indicati in `porte`. Le altezze si dichiarano nel file delle regole, e così le finestre di ogni locale (larghezza, altezza, davanzale, quota apribile, vetro) per il rapporto aeroilluminante: vedi [references/edilizia-italia.md](references/edilizia-italia.md).
 4. **Disegna** con il percorso adatto (vedi "Scegliere come disegnare"). Sempre: coordinate calcolate, facce parallele, proprietà DaLayer. Se l'utente ha già un disegno e chiede solo il controllo, salta questo passaggio.
-5. **Salva una copia in DXF**, senza sovrascrivere l'originale. Se il CAD produce solo DWG, serve una conversione in DXF (esportazione dal CAD o ODA File Converter): se non puoi farla, chiedi il DXF all'utente.
+5. **Salva una copia in DXF**, senza sovrascrivere l'originale. Un DWG si può dare direttamente agli script, che ne convertono una copia (`scripts/converti_dwg.py`: Node.js con LibreDWG, dwg2dxf o ODA). Se la conversione non riesce, aprilo in un CAD collegato via MCP e salva in DXF, oppure chiedi il DXF all'utente.
 6. **Controlla il file salvato** (serve `pip install ezdxf`; anche `matplotlib` per il PDF):
 
    ```sh
@@ -119,7 +120,13 @@ Genera un DXF nuovo con Python ed `ezdxf`: imposta le unità, crea i layer con g
 
 In entrambi i casi valgono gli stessi controlli dei passaggi 5-8.
 
+## Legge 10
+
+Se l'utente ha la relazione energetica in PDF, leggila con `scripts/legge10.py` e aggiungi il risultato al report con `--legge10`: vedi [references/legge10-e-indizi.md](references/legge10-e-indizi.md).
+
 ## Leggere l'esito
+
+L'ultima pagina del PDF, e la sezione `COPERTURA` a schermo, dice cosa è stato controllato, in parte o per niente. Riporta all'utente le voci "Non controllato" e proponi come chiuderle: spesso basta un documento che ha già.
 
 - `ERRORE`: misura o dato in contrasto con le regole.
 - `AVVISO`: da valutare dal tecnico.

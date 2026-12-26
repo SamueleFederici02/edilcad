@@ -185,6 +185,7 @@ def colore(e):
     return abs(lay.dxf.color) if lay else c
 
 
+CONTEGGI = {}
 ZONE = {}  # id(documento) -> (x0, y0, x1, y1) in unità del disegno
 
 
@@ -335,6 +336,16 @@ def leggi_layer(doc):
         else:
             altri[lay] += len(h)
     return per, altri
+
+
+def in_dxf(percorso):
+    """Accetta anche un DWG: lo converte in una copia temporanea e restituisce il DXF."""
+    if not percorso.lower().endswith(".dwg"):
+        return percorso
+    from converti_dwg import converti
+    dxf, nome = converti(percorso)
+    print(f"DWG convertito con {nome}: {os.path.basename(percorso)}")
+    return dxf
 
 
 def scala(doc, unita):
@@ -715,6 +726,7 @@ def controlla_quote(doc, k, tol):
         # Una quota intera in centimetri è arrotondata: 402 per 402,4 cm è giusta.
         if not any(abs(float(s) * f - reale) <= max(tol, mezzo * f + 0.1 if f == 10 or f > 1 and "." in s else 0) for f in fatt):
             dico("ERRORE", f"quota scritta '{testo}', misura reale {reale:.1f} mm", (p.x, p.y), 200 / k, DISEGNO, "Coerenza tra quota e geometria")
+    CONTEGGI["quote"] = n
     print(f"Quote lineari esaminate: {n}")
 
 
@@ -816,6 +828,7 @@ COLORI = {"ERRORE": 1, "AVVISO": 30, "NON VERIFICATO": 6}
 def ingombri(doc, k, scegli):
     """Ingombro in mm di muri e pilastri: {layer: [(poligono, spessore)]}. Riempie lo spazio tra facce affacciate."""
     from shapely.geometry import Point, Polygon
+    from shapely.ops import polygonize
     facce, archi, fuori = {}, {}, {}
     for lay, e in espandi(doc.modelspace()):
         lay = lay.lower()
@@ -851,6 +864,13 @@ def ingombri(doc, k, scegli):
     for lay, segs in facce.items():
         segs = [(*s, math.hypot(s[2] - s[0], s[3] - s[1])) for s in segs]
         segs = [s for s in segs if s[4] > 1]
+        # Pilastri disegnati con linee sciolte: riquadri chiusi, quasi quadrati, da 15 a 80 cm.
+        corti = {tuple(sorted(((round(s[0]), round(s[1])), (round(s[2]), round(s[3]))))) for s in segs if 149 <= s[4] <= 801}
+        for pol in polygonize([list(c) for c in corti]):
+            v = list(pol.minimum_rotated_rectangle.exterior.coords)
+            lati = sorted((math.dist(v[0], v[1]), math.dist(v[1], v[2])))
+            if lati[0] >= 149 and lati[1] <= 801 and lati[1] <= 1.5 * lati[0] and pol.area > 0.8 * lati[0] * lati[1]:
+                fuori.setdefault(lay, []).append((pol, lati[0]))
         for i, (x1, y1, x2, y2, l) in enumerate(segs):
             ux, uy = (x2 - x1) / l, (y2 - y1) / l
             cand = []
@@ -1141,6 +1161,64 @@ def segna(doc, k=1.0):
     return list(righe.values())
 
 
+def controlla_legge10(percorso):
+    """Riporta nel report le tabelle lette da legge10.py: valori scritti nella relazione, non ricalcolati."""
+    import legge10
+    with open(percorso) as f:
+        d = json.load(f)
+    buone, na = 0, 0
+    for s in d["strutture"]:
+        for liv, t in legge10.coerenza(s):
+            buone += liv == "OK"
+            if liv != "OK":
+                dico(liv, f"Legge 10, {t}", tipo=CAPITOLATO, rif=f"{s['file']}, pag. {s['pagina']}")
+    for v in d["verifiche"]:
+        e = legge10.esito(v)
+        na += e is None
+        buone += bool(e) and e[0] == "OK"
+        if e and e[0] != "OK":
+            dico(e[0], f"Legge 10, {e[1]}", tipo=LEGGE, rif=f"{v['file']}, pag. {v['pagina']}, {v['sezione'][:70]}")
+    file = ", ".join(sorted({x["file"] for x in d["strutture"] + d["verifiche"]}))
+    dico("OK", f"Legge 10: {buone} righe coerenti con i limiti scritti nella relazione, {na} dichiarate non applicabili. Calcolo energetico non rifatto", tipo=LEGGE, rif=file)
+
+
+def copertura(regole, confronto, legge10):
+    """Cosa è stato guardato e cosa no: [(voce, stato, nota)]."""
+    SI, PARTE, NO, FUORI = "Controllato", "In parte", "Non controllato", "Fuori portata"
+    testi = [(e[0], e[1]) for e in esiti]
+    c = lambda m, liv=None: [t for l, t in testi if re.search(m, t) and (liv is None or l in liv)]
+    pac, loc = regole.get("pacchetti", []), (regole.get("locali") or {}).get("elenco", [])
+    v = []
+    mis = sorted({s["nome"] for p in pac for s in p["strati"] if s.get("layer")})
+    v.append(("Spessori disegnati", (PARTE if c("strati senza layer") else SI) if mis else NO, "misurati: " + ", ".join(mis) + (". Gli altri strati non sono disegnati" if c("strati senza layer") else "") if mis else "nessuno strato collegato a un layer"))
+    v.append(("Stratigrafie", SI if pac else NO, f"somma degli strati per {len(pac)} pacchetti" if pac else "nessun pacchetto indicato"))
+    if not confronto:
+        v.append(("Demolizioni, prima e dopo", NO, "manca il disegno precedente"))
+    else:
+        muto = c("non si allineano|oltre il 70%")
+        v.append(("Demolizioni, prima e dopo", NO if muto else SI, "le due piante non si sovrappongono" if muto else "confrontati i muri dei due disegni; travi e solai non si vedono"))
+    noti = regole.get("layer_portanti") or [p for p in pac if p.get("portante") is not None]
+    v.append(("Quali muri sono portanti", PARTE if noti or regole.get("pareti_non_portanti") else NO, "usate le indicazioni fornite, non verificate" if noti or regole.get("pareti_non_portanti") else "il disegno non lo dice e nessun documento è stato indicato"))
+    if loc:
+        v.append(("Superfici e altezze delle stanze", SI if len(STANZE) == len(loc) else PARTE if STANZE else NO, f"{len(STANZE)} stanze su {len(loc)}; le altezze sono quelle dichiarate, non misurate sul posto"))
+        fin = [x for x in loc if x.get("finestre")]
+        v.append(("Finestre e luce", PARTE if fin else NO, f"rapporto finestra/pavimento in {len(fin)} stanze; luce diurna media non calcolata" if fin else "finestre non indicate"))
+    else:
+        v += [("Superfici e altezze delle stanze", NO, "stanze non indicate"), ("Finestre e luce", NO, "stanze non indicate")]
+    v.append(("Porte", PARTE if c("porte riconosciute") else SI if c("luce netta .* minimo") else NO, "lette dall'arco dell'anta, da misurare sul posto" if c("porte riconosciute") else "luce netta dal disegno" if c("luce netta .* minimo") else "non indicate"))
+    nq = CONTEGGI.get("quote", 0)
+    v.append(("Quote scritte a mano", SI if nq else NO, f"{nq} quote esaminate" if nq else "nessuna quota nel riquadro"))
+    v.append(("Energia", PARTE if legge10 or c("U stimata") else NO, ("letti i valori della Legge 10; " if legge10 else "") + "calcolo energetico completo non rifatto" if legge10 or c("U stimata") else "nessuna relazione letta"))
+    n = regole.get("norme_locali") or []
+    com = (regole.get("progetto") or {}).get("comune")
+    com = com.get("valore") if isinstance(com, dict) else com
+    v.append(("Regole di Regione e Comune", PARTE if n else NO, f"{len(n)} regole raccolte" + (f" per {com}" if com else "") + "; non è tutto il regolamento" if n else "Comune o regole non indicati"))
+    v += [("Calcolo strutturale e sismico", FUORI, "spetta allo strutturista"), ("Acustica e antincendio", FUORI, "nessun controllo"),
+          ("Impianti", FUORI, "nessun controllo"), ("Deroghe e vincoli", FUORI, "vincoli paesaggistici, storici e deroghe da chiedere al tecnico"),
+          ("Stato legittimo e catasto", FUORI, "non si verifica che la casa corrisponda ai titoli depositati")]
+    return v
+
+
 def disegna_pianta(doc, ax):
     from ezdxf.addons.drawing import Frontend, RenderContext, config
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
@@ -1191,7 +1269,7 @@ def scrivi_domande(doc, percorso, regole):
         print("ATTENZIONE  troppe domande per una pagina sola: accorciare i testi")
 
 
-def scrivi_pdf(doc, percorso, titolo, righe, regole):
+def scrivi_pdf(doc, percorso, titolo, righe, regole, coperto=()):
     import textwrap
     import matplotlib
     matplotlib.use("Agg")
@@ -1253,6 +1331,20 @@ def scrivi_pdf(doc, percorso, titolo, righe, regole):
         if stato["fig"]:
             pdf.savefig(stato["fig"])
             plt.close(stato["fig"])
+        if coperto:
+            f = plt.figure(figsize=(11.69, 8.27))
+            f.text(0.04, 0.94, "Cosa è stato controllato e cosa no", fontsize=14, weight="bold")
+            f.text(0.04, 0.905, "Se una voce non compare tra i problemi, guardare qui prima di considerarla a posto.", fontsize=9.5)
+            y, colori = 0.86, {"Controllato": "#207020", "In parte": "#b35900", "Non controllato": "#c00000", "Fuori portata": "#666666"}
+            for voce, st, nt in coperto:
+                rn = textwrap.wrap(nt[:1].upper() + nt[1:], 78)[:3]
+                f.text(0.04, y, voce, fontsize=9.5, va="top", weight="bold")
+                f.text(0.32, y, st, fontsize=9.5, va="top", weight="bold", color=colori[st])
+                f.text(0.46, y, "\n".join(rn), fontsize=9, va="top", linespacing=1.3)
+                y -= 0.024 + len(rn) * 0.0215
+            f.text(0.04, 0.03, nota, fontsize=7.5)
+            pdf.savefig(f)
+            plt.close(f)
 
 
 def riquadro(z):
@@ -1269,6 +1361,7 @@ def main():
     a.add_argument("--segna", metavar="COPIA.dxf", help="salva una copia con i problemi cerchiati")
     a.add_argument("--confronta", metavar="PRIMA.dxf", help="segnala muri e pilastri presenti prima e assenti ora")
     a.add_argument("--pdf", metavar="REPORT.pdf")
+    a.add_argument("--legge10", metavar="LEGGE10.json", help="uscita di legge10.py: aggiunge al report i valori della relazione")
     a.add_argument("--domande", metavar="TAVOLA.pdf", help="una pagina con pianta, punti numerati e domande, da allegare a un messaggio")
     a.add_argument("--zona", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="considera solo questo riquadro del disegno, in unità del disegno")
     a.add_argument("--zona-prima", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"), help="riquadro dello stato precedente, anche nello stesso file")
@@ -1282,7 +1375,7 @@ def main():
     doc = None
     if not o.solo_regole:
         import ezdxf
-        doc = ezdxf.readfile(o.file[0])
+        doc = ezdxf.readfile(in_dxf(o.file[0]))
         k = scala(doc, o.unita)
         if k is None:
             a.error("unità del disegno non impostate: verificarle e indicarle con --unita")
@@ -1311,13 +1404,19 @@ def main():
     if o.confronta and not doc:
         a.error("--confronta richiede anche il disegno modificato")
     if o.confronta:
-        prima = doc if os.path.realpath(o.confronta) == os.path.realpath(o.file[0]) else ezdxf.readfile(o.confronta)
+        prima = doc if os.path.realpath(o.confronta) == os.path.realpath(o.file[0]) else ezdxf.readfile(in_dxf(o.confronta))
         k0 = k if prima is doc or o.unita else scala(prima, None) or k
         if prima is doc and bool(o.zona) != bool(o.zona_prima):
             a.error("prima e dopo sono nello stesso file: indicare --zona e --zona-prima")
         confronta(prima, doc, regole, k0, k, o.zona_prima and riquadro(o.zona_prima), o.sposta_prima)
     if doc:
         controlla_dxf(doc, regole, k)
+        if o.legge10:
+            controlla_legge10(o.legge10)
+        coperto = copertura(regole, o.confronta, o.legge10)
+        print("\nCOPERTURA")
+        for voce, st, nt in coperto:
+            print(f"  {st:16} {voce}: {nt}")
         if o.domande:
             scrivi_domande(doc, o.domande, regole)
         if o.segna or o.pdf:
@@ -1325,7 +1424,7 @@ def main():
             if o.segna:
                 doc.saveas(o.segna)
             if o.pdf:
-                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole)
+                scrivi_pdf(doc, o.pdf, os.path.basename(o.file[0]), punti, regole, coperto)
     c = Counter(e[0] for e in esiti)
     print(f"\nSoglie di legge raccolte il {SOGLIE_AL}: verificare che siano ancora in vigore.")
     print("Totale: " + ", ".join(f"{c[x]} {x}" for x in ("OK", "ERRORE", "AVVISO", "NON VERIFICATO")))
